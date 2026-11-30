@@ -361,10 +361,9 @@ void OpenXR::PollXREvent()
 	// イベントがあれば消化する
 	XrEventDataBuffer EDB = { .type = XR_TYPE_EVENT_DATA_BUFFER, .next = XR_NULL_HANDLE };
 	while (XR_SUCCESS == xrPollEvent(XrInstance, &EDB)) {
-		LOGA("[XrInstance]\n");
 		char Buf[XR_MAX_STRUCTURE_NAME_SIZE];
 		xrStructureTypeToString(XrInstance, EDB.type, Buf);
-		LOGA(std::data(std::format("\t{}\n", Buf)));
+		LOGA(std::data(std::format("[xrPollEvent] {}\n", Buf)));
 
 		switch (EDB.type) {
 		case XR_TYPE_EVENT_DATA_EVENTS_LOST:
