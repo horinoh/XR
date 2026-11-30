@@ -31,9 +31,9 @@ public:
 	virtual void CreateDxDescriptorHeap() override
 	{
 		// RTV デスクリプタヒープ
-		constexpr D3D12_DESCRIPTOR_HEAP_DESC RtvDesc = {
+		const D3D12_DESCRIPTOR_HEAP_DESC RtvDesc = {
 			.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV,
-			.NumDescriptors = 3,
+			.NumDescriptors = static_cast<const UINT>(std::size(XrImages[0])),
 			.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE,
 			.NodeMask = 0
 		};
@@ -41,19 +41,20 @@ public:
 		DX_VERIFY(DxDevice->CreateDescriptorHeap(&RtvDesc, __uuidof(RtvHeap), RtvHeap.put_void()));
 
 		// DSV デスクリプタヒープ
-		constexpr D3D12_DESCRIPTOR_HEAP_DESC DsvDesc = {
-			.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV,
-			.NumDescriptors = 1,
-			.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE,
-			.NodeMask = 0
-		};
-		auto& DsvHeap = DsvHeaps.emplace_back();
-		DX_VERIFY(DxDevice->CreateDescriptorHeap(&DsvDesc, __uuidof(DsvHeap), DsvHeap.put_void()));
+		if (XrDepthSwapchainFormat != -1) {
+			constexpr D3D12_DESCRIPTOR_HEAP_DESC DsvDesc = {
+				.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV,
+				.NumDescriptors = 1,
+				.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE,
+				.NodeMask = 0
+			};
+			auto& DsvHeap = DsvHeaps.emplace_back();
+			DX_VERIFY(DxDevice->CreateDescriptorHeap(&DsvDesc, __uuidof(DsvHeap), DsvHeap.put_void()));
+		}
 	}
 
 	virtual void CreateDxTargetView() override {
 		// RTV ターゲットビュー
-		const auto& Image = XrImages[0];
 		const auto RrvDesc = D3D12_RENDER_TARGET_VIEW_DESC({
 			.Format = static_cast<DXGI_FORMAT>(XrSwapchainFormat),
 			.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D,
@@ -62,14 +63,13 @@ public:
 		auto& RtvHeap = RtvHeaps[0];
 		auto RtvHandle = RtvHeap->GetCPUDescriptorHandleForHeapStart();
 		const auto RtvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
-		for (auto i = 0; i < std::size(Image); ++i) {
-			RtvHandle.ptr += RtvIncSize * i;
-			DxDevice->CreateRenderTargetView(Image[i].texture, &RrvDesc, RtvHandle);
+		for (auto& i : XrImages[0]) {
+			DxDevice->CreateRenderTargetView(i.texture, &RrvDesc, RtvHandle);
+			RtvHandle.ptr += RtvIncSize;
 		}
 
 		// DSV ターゲットビュー
 		if (XrDepthSwapchainFormat != -1) {
-			const auto& DepthImage = XrDepthImages[0];
 			const auto DsvDesc = D3D12_DEPTH_STENCIL_VIEW_DESC({
 				.Format = static_cast<DXGI_FORMAT>(XrDepthSwapchainFormat),
 				.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D,
@@ -78,7 +78,7 @@ public:
 				});
 			auto& DsvHeap = DsvHeaps[0];
 			auto DsvHandle = DsvHeap->GetCPUDescriptorHandleForHeapStart();
-			DxDevice->CreateDepthStencilView(DepthImage[0].texture, &DsvDesc, DsvHandle);
+			DxDevice->CreateDepthStencilView(XrDepthImages[0][0].texture, &DsvDesc, DsvHandle);
 		}
 	}
 
@@ -99,14 +99,6 @@ public:
 			RtvHandle.ptr += RtvIncSize * i;
 
 			if (XrDepthSwapchainFormat != -1) {
-				// レンダーターゲット
-				const std::array RTCHs = { RtvHandle };
-				CL->OMSetRenderTargets(static_cast<UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, nullptr);
-
-				// クリア
-				constexpr std::array<D3D12_RECT, 0> Rects = {};
-				CL->ClearRenderTargetView(RtvHandle, DirectX::Colors::SkyBlue, static_cast<UINT>(std::size(Rects)), std::data(Rects));
-			} else {
 				// DSV ハンドル
 				auto& DsvHeap = DsvHeaps[0];
 				auto DsvHandle = DsvHeap->GetCPUDescriptorHandleForHeapStart();
@@ -118,7 +110,13 @@ public:
 				// クリア
 				constexpr std::array<D3D12_RECT, 0> Rects = {};
 				CL->ClearRenderTargetView(RtvHandle, DirectX::Colors::SkyBlue, static_cast<UINT>(std::size(Rects)), std::data(Rects));
-				CL->ClearDepthStencilView(DsvHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, static_cast<UINT>(std::size(Rects)), std::data(Rects));
+				CL->ClearDepthStencilView(DsvHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, static_cast<UINT>(std::size(Rects)), std::data(Rects));				
+			} else {
+				const std::array RTCHs = { RtvHandle };
+				CL->OMSetRenderTargets(static_cast<UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, nullptr);
+
+				constexpr std::array<D3D12_RECT, 0> Rects = {};
+				CL->ClearRenderTargetView(RtvHandle, DirectX::Colors::SkyBlue, static_cast<UINT>(std::size(Rects)), std::data(Rects));
 			}
 		} DX_VERIFY(CL->Close());
 	}
@@ -139,13 +137,11 @@ public:
 		OpenXR::CreateXrReferenceSpace();
 		OpenXR::CreateXrViews();
 
-		// Xrスワップチェイン作成の後だとダメ
-		DX::CreateDxCommandList(3/*static_cast<const UINT>(std::size(XrImages[0]))*/);
-
-		CreateDxDescriptorHeap();
-
 		OpenXR::CreateXrSwapchain(DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, DXGI_FORMAT_D32_FLOAT);
 		OpenXR::GetXrSwapchainImage();
+
+		DX::CreateDxCommandList(static_cast<const UINT>(std::size(XrImages[0])));
+		CreateDxDescriptorHeap();
 
 		CreateDxTargetView();
 
@@ -167,7 +163,7 @@ public:
 
 		OpenXR::BeginXrFrame();
 		{
-			const auto HasDepth = !std::empty(XrDepthSwapchains);
+			const auto HasDepth = XrDepthSwapchainFormat != -1;
 			for (auto i = 0; i < std::size(XrSwapchains); ++i) {
 				const auto& Swapchain = XrSwapchains[i];
 
