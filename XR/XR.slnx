@@ -1,0 +1,8 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="XR/XR.vcxproj" Id="f79f9b16-e114-4da7-8e63-3d31325e7f1a" />
+  <Project Path="XRDX/XRDX.vcxproj" Id="775700e6-c786-4bf8-80a2-2419e5ec31a5" />
+</Solution>
