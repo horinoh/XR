@@ -1,7 +1,11 @@
 # XR
 
 ## OpenXR
-- ソリューション右クリック - Manage NuGetPackages for... - Browse - OpenXR Khronos で検索してインストール
+- ~~ソリューション右クリック - Manage NuGetPackages for... - Browse - OpenXR Khronos で検索してインストール~~
+- [OpenXR](https://github.com/KhronosGroup/OpenXR-SDK/releases) から .nupkg をダウンロード
+- Visual Studio
+    - Tool - Options - NuGet Package Manager - Source - +Add で .nupkg をダウンロードしたフォルダを追加
+    - ソリューション右クリック - Manage NuGetPackages for... - Package source に上記で追加したフォルダを選択してインストールする
 
 ## SRD
 - サンプルをダウンロードし common/ srd-api/ srd-openxr/ xr-runtime/ フォルダの中身をコピーする
