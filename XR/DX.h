@@ -24,9 +24,9 @@ public:
 	virtual void CreateDxFence();
 	virtual void WaitForDxFence(ID3D12CommandQueue* CQ, ID3D12Fence* Fence);
 
-	virtual void CreateDxCommandList(const UINT Count);
+	virtual void CreateDxCommandList() {}
 
-	virtual void CreateDxViewport(const FLOAT Width, const FLOAT Height, const FLOAT MinDepth = 0.0f, const FLOAT MaxDepth = 1.0f);
+	virtual void CreateDxViewport() {}
 
 	virtual void CreateDxDescriptorHeap() {}
 	virtual void CreateDxTargetView() {}

@@ -55,27 +55,6 @@ void DX::WaitForDxFence(ID3D12CommandQueue* CQ, ID3D12Fence* Fence)
 	}
 }
 
-void DX::CreateDxCommandList(const UINT Count)
-{
-	auto& CA = DxCommandAllocators.emplace_back();
-	DX_VERIFY(DxDevice->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, __uuidof(CA), CA.put_void()));
-
-	for (UINT i = 0; i < Count; ++i) {
-		auto& CL = DxCommandLists.emplace_back();
-		DX_VERIFY(DxDevice->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, CA.get(), nullptr, __uuidof(CL), CL.put_void()));
-		DX_VERIFY(CL->Close());
-	}
-}
-
-void DX::CreateDxViewport(const FLOAT Width, const FLOAT Height, const FLOAT MinDepth, const FLOAT MaxDepth)
-{
-	const auto HalfWidth = Width * 0.5f;
-	DxViewports.emplace_back(D3D12_VIEWPORT({ .TopLeftX = 0.0f, .TopLeftY = 0.0f, .Width = HalfWidth, .Height = Height, .MinDepth = MinDepth, .MaxDepth = MaxDepth }));
-	DxViewports.emplace_back(D3D12_VIEWPORT({ .TopLeftX = HalfWidth, .TopLeftY = 0.0f, .Width = HalfWidth, .Height = Height, .MinDepth = MinDepth, .MaxDepth = MaxDepth }));
-
-	DxScissorRects.emplace_back(D3D12_RECT({ .left = 0, .top = 0, .right = static_cast<LONG>(HalfWidth), .bottom = static_cast<LONG>(Height) }));
-	DxScissorRects.emplace_back(D3D12_RECT({ .left = static_cast<LONG>(HalfWidth), .top = 0, .right = static_cast<LONG>(Width), .bottom = static_cast<LONG>(Height) }));
-}
 void DX::SubmitDxCommand(const UINT i)
 {
 	const std::array CLs = { static_cast<ID3D12CommandList*>(DxCommandLists[i].get()) };

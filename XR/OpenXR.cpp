@@ -2,6 +2,7 @@
 #include <vector>
 #include <iostream>
 #include <cassert>
+#include <algorithm>
 
 #include "OpenXR.h"
 
@@ -197,12 +198,20 @@ void OpenXR::CreateXrSwapchain(const int64_t PreferredFormat, const int64_t Pref
 	for (auto i : SwapchainFormats) {
 #if defined(XR_USE_GRAPHICS_API_D3D12)
 		const auto Format = static_cast<DXGI_FORMAT>(i);
-		switch (Format)
-		{
-		case DXGI_FORMAT_R8G8B8A8_UNORM: LOGA(std::data(std::format("\t{}DXGI_FORMAT_R8G8B8A8_UNORM\n", PreferredFormat == i ? "*" : " "))); break;
-		case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB: LOGA(std::data(std::format("\t{}DXGI_FORMAT_R8G8B8A8_UNORM_SRGB\n", PreferredFormat == i ? "*" : " "))); break;
-		case DXGI_FORMAT_B8G8R8A8_UNORM: LOGA(std::data(std::format("\t{}DXGI_FORMAT_B8G8R8A8_UNORM\n", PreferredFormat == i ? "*" : " "))); break;
-		case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB: LOGA(std::data(std::format("\t{}DXGI_FORMAT_B8G8R8A8_UNORM_SRGB\n", PreferredFormat == i ? "*" : " "))); break;
+		const auto Sel = PreferredFormat == i ? "R" : (PreferredDepthFormat == i ? "D" : " ");
+		switch (Format) {
+		case DXGI_FORMAT_R8G8B8A8_UNORM:
+			LOGA(std::data(std::format("\t{} DXGI_FORMAT_R8G8B8A8_UNORM\n", Sel)));
+			break;
+		case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB: 
+			LOGA(std::data(std::format("\t{} DXGI_FORMAT_R8G8B8A8_UNORM_SRGB\n", Sel)));
+			break;
+		case DXGI_FORMAT_B8G8R8A8_UNORM: 
+			LOGA(std::data(std::format("\t{} DXGI_FORMAT_B8G8R8A8_UNORM\n", Sel))); 
+			break;
+		case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
+			LOGA(std::data(std::format("\t{} DXGI_FORMAT_B8G8R8A8_UNORM_SRGB\n", Sel))); 
+			break;
 		default: LOGA(std::data(std::format("\t{}\n", i))); break;
 		}
 #elif defined(XR_USE_GRAPHICS_API_VULKAN)
@@ -222,13 +231,14 @@ void OpenXR::CreateXrSwapchain(const int64_t PreferredFormat, const int64_t Pref
 	// スワップチェインの作成
 	const auto& View = XrConfigurationViews[0];
 	const XrSwapchainCreateInfo SCI = {
-		.type= XR_TYPE_SWAPCHAIN_CREATE_INFO,
+		.type = XR_TYPE_SWAPCHAIN_CREATE_INFO,
 		.next = nullptr,
 		.createFlags = 0,
 		.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | XR_SWAPCHAIN_USAGE_SAMPLED_BIT,
 		.format = XrSwapchainFormat,
-		.sampleCount= View.recommendedSwapchainSampleCount,
-		.width = View.recommendedImageRectWidth,
+		.sampleCount = View.recommendedSwapchainSampleCount,
+		// サイドバイサイドにするためスワップチェインの幅は加算した合計値とする
+		.width = std::ranges::fold_left(XrConfigurationViews, 0, [](uint32_t sum, const XrViewConfigurationView& rhs) { return sum + rhs.recommendedImageRectWidth; }),
 		.height = View.recommendedImageRectHeight,
 		.faceCount = 1,
 		.arraySize = 1,
@@ -245,7 +255,7 @@ void OpenXR::CreateXrSwapchain(const int64_t PreferredFormat, const int64_t Pref
 #elif defined(XR_USE_GRAPHICS_API_VULKAN)
 #endif
 	// スワップチェイン (深度) の作成
-	if(XrDepthSwapchainFormat != -1) {
+	if(HasDepth()) {
 		const XrSwapchainCreateInfo SCI = {
 			.type = XR_TYPE_SWAPCHAIN_CREATE_INFO,
 			.next = nullptr,
@@ -253,7 +263,8 @@ void OpenXR::CreateXrSwapchain(const int64_t PreferredFormat, const int64_t Pref
 			.usageFlags = XR_SWAPCHAIN_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
 			.format = XrDepthSwapchainFormat,
 			.sampleCount = View.recommendedSwapchainSampleCount,
-			.width = View.recommendedImageRectWidth,
+			// サイドバイサイドにするためスワップチェインの幅は加算した合計値とする
+			.width = std::ranges::fold_left(XrConfigurationViews, 0, [](uint32_t sum, const XrViewConfigurationView& rhs) { return sum + rhs.recommendedImageRectWidth; }),
 			.height = View.recommendedImageRectHeight,
 			.faceCount = 1,
 			.arraySize = 1,
@@ -278,7 +289,7 @@ void OpenXR::GetXrSwapchainImage()
 		LOGA(std::data(std::format("\t{}\n", ImageCount)));
 	}
 	// スワップチェイン画像 (深度) を取得
-	if (XrDepthSwapchainFormat != -1) {
+	if (HasDepth()) {
 		for (auto i = 0; i < std::size(XrDepthSwapchains); ++i) {
 			const auto& Swapchain = XrDepthSwapchains[i];
 			uint32_t ImageCount = 0;
@@ -313,7 +324,7 @@ void OpenXR::GetXrSwapchainImage()
 	}
 
 	// 深度情報を作成
-	if (XrDepthSwapchainFormat != -1) {
+	if (HasDepth()) {
 		XrDepthInfos.resize(std::size(XrConfigurationViews));
 		for (auto i = 0; i < std::size(XrDepthInfos); i++) {
 			const auto& CV = XrConfigurationViews[i];
@@ -434,6 +445,57 @@ void  OpenXR::EndXrFrame()
 	};
 	XR_VERIFY(xrEndFrame(XrSession, &FEI));
 	//LOGA("[xrEndFrame]\n");
+}
+
+void OpenXR::UpdateXr()
+{
+	//constexpr auto ViewSpaceScale = 15.0f;
+	//const auto ScalingMode = !std::empty(SRD::SrdPanelSpecs) && true;
+	//const auto ScaleFactor = ScalingMode ? SRD::SrdPanelSpecs[static_cast<std::size_t>(SRD::SrdPanelIndex)].width / SRD::SrdPanelSpecs[0].width : 1.0f;
+	//sony::openxr::extension::SetViewSpaceScale(XrSession, ViewSpaceScale / ScaleFactor);
+
+	OpenXR::BeginXrFrame();
+	{
+		const auto HasDepth = !std::empty(XrDepthSwapchains);
+		for (auto i = 0; i < std::size(XrSwapchains); ++i) {
+			const auto& Swapchain = XrSwapchains[i];
+
+			// 利用可能な画像のインデックスを取得
+			constexpr XrSwapchainImageAcquireInfo SIAI = {
+				.type = XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO,
+				.next = XR_NULL_HANDLE,
+			};
+			uint32_t Index;
+			XR_VERIFY(xrAcquireSwapchainImage(Swapchain, &SIAI, &Index));
+
+			// 画像が利用可能になるのを待つ
+			constexpr XrSwapchainImageWaitInfo SIWI = {
+				.type = XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO,
+				.next = XR_NULL_HANDLE,
+				.timeout = 1000,
+			};
+			XR_VERIFY(xrWaitSwapchainImage(Swapchain, &SIWI));
+			if (HasDepth) {
+				XR_VERIFY(xrWaitSwapchainImage(XrDepthSwapchains[i], &SIWI));
+			}
+
+			XrProjectionViews[i].fov = XrViews[i].fov;
+			XrProjectionViews[i].pose = XrViews[i].pose;
+
+			DrawXr(Index);
+
+			// 描画完了した画像を返却
+			constexpr XrSwapchainImageReleaseInfo SIRI = {
+				.type = XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO,
+				.next = XR_NULL_HANDLE,
+			};
+			XR_VERIFY(xrReleaseSwapchainImage(Swapchain, &SIRI));
+			if (HasDepth) {
+				XR_VERIFY(xrReleaseSwapchainImage(XrDepthSwapchains[i], &SIRI));
+			}
+		}
+	}
+	OpenXR::EndXrFrame();
 }
 
 void OpenXR::DestroyXr()

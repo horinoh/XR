@@ -66,7 +66,12 @@ public:
 	virtual void BeginXrFrame();
 	virtual void EndXrFrame();
 
+	virtual void DrawXr(const uint32_t Index) {}
+	virtual void UpdateXr();
+
 	virtual void DestroyXr();
+
+	bool HasDepth() const { return XrDepthSwapchainFormat != -1; }
 
 protected:
 	XrInstance XrInstance = XR_NULL_HANDLE;
