@@ -18,14 +18,14 @@ class ClearXRDX : public XRDX
 			CL->RSSetScissorRects(static_cast<UINT>(std::size(DxScissorRects)), std::data(DxScissorRects));
 
 			// RTV ハンドル
-			auto& RtvHeap = RtvHeaps[0];
+			auto& RtvHeap = DxRtvHeaps[0];
 			auto RtvHandle = RtvHeap->GetCPUDescriptorHandleForHeapStart();
 			const auto RtvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
 			RtvHandle.ptr += RtvIncSize * i;
 
 			if (HasDepth()) {
 				// DSV ハンドル
-				auto& DsvHeap = DsvHeaps[0];
+				auto& DsvHeap = DxDsvHeaps[0];
 				auto DsvHandle = DsvHeap->GetCPUDescriptorHandleForHeapStart();
 
 				// レンダーターゲット (RTV, DSV)

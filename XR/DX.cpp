@@ -3,6 +3,35 @@
 #if defined(XR_USE_GRAPHICS_API_D3D12)
 #pragma comment(lib, "d3d12.lib")
 #pragma comment(lib, "dxgi.lib")
+#pragma comment(lib, "d3dcompiler.lib")
+
+void DX::CreateDxResource(ID3D12Resource** Resource, const UINT Size, const D3D12_HEAP_TYPE HeapType, const D3D12_RESOURCE_STATES ResState, const void* Source)
+{
+	const D3D12_RESOURCE_DESC RD = {
+		.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER,
+		.Alignment = 0,
+		.Width = Size, .Height = 1,
+		.DepthOrArraySize = 1, .MipLevels = 1,
+		.Format = DXGI_FORMAT_UNKNOWN,
+		.SampleDesc = DXGI_SAMPLE_DESC({ .Count = 1, .Quality = 0 }),
+		.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+		.Flags = D3D12_RESOURCE_FLAG_NONE
+	};
+	const D3D12_HEAP_PROPERTIES HP = {
+		.Type = HeapType,
+		.CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN,
+		.MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN,
+		.CreationNodeMask = 0, .VisibleNodeMask = 0
+	};
+	DX_VERIFY(DxDevice->CreateCommittedResource(&HP, D3D12_HEAP_FLAG_NONE, &RD, ResState, nullptr, IID_PPV_ARGS(Resource)));
+
+	if (nullptr != Source) {
+		BYTE* Mapped;
+		DX_VERIFY((*Resource)->Map(0, nullptr, reinterpret_cast<void**>(&Mapped))); {
+			std::memcpy(Mapped, Source, Size);
+		} (*Resource)->Unmap(0, nullptr);
+	}
+}
 
 void DX::CreateDxDevice()
 {

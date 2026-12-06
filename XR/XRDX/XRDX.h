@@ -3,6 +3,8 @@
 #include "Resource.h"
 
 #if defined(XR_USE_GRAPHICS_API_D3D12)
+# include<filesystem>
+
 #include "..\DX.h"
 #endif
 #include "..\OpenXR.h"
@@ -38,6 +40,28 @@ public:
 			DX_VERIFY(CL->Close());
 		}
 	}
+
+	virtual void CreateDxViewport() override {
+		constexpr FLOAT MinDepth = 0.0f, MaxDepth = 1.0f;
+		uint32_t TotalWidth = 0;
+		for (const auto& i : XrConfigurationViews) {
+			const auto Width = i.recommendedImageRectWidth;
+			const auto Height = i.recommendedImageRectHeight;
+			DxViewports.emplace_back(D3D12_VIEWPORT({
+				.TopLeftX = static_cast<const FLOAT>(TotalWidth), .TopLeftY = 0.0f,
+				.Width = static_cast<const FLOAT>(Width), .Height = static_cast<const FLOAT>(Height),
+				.MinDepth = MinDepth, .MaxDepth = MaxDepth
+				}));
+			DxScissorRects.emplace_back(D3D12_RECT({
+				.left = static_cast<const LONG>(TotalWidth),
+				.top = 0,
+				.right = static_cast<const LONG>(TotalWidth + Width),
+				.bottom = static_cast<LONG>(Height)
+				}));
+			TotalWidth += Width;
+		}
+	}
+
 	virtual void CreateDxDescriptorHeap() override {
 		// RTV デスクリプタヒープ
 		const D3D12_DESCRIPTOR_HEAP_DESC RtvDesc = {
@@ -46,7 +70,7 @@ public:
 			.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE,
 			.NodeMask = 0
 		};
-		auto& RtvHeap = RtvHeaps.emplace_back();
+		auto& RtvHeap = DxRtvHeaps.emplace_back();
 		DX_VERIFY(DxDevice->CreateDescriptorHeap(&RtvDesc, __uuidof(RtvHeap), RtvHeap.put_void()));
 
 		// DSV デスクリプタヒープ
@@ -57,10 +81,11 @@ public:
 				.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE,
 				.NodeMask = 0
 			};
-			auto& DsvHeap = DsvHeaps.emplace_back();
+			auto& DsvHeap = DxDsvHeaps.emplace_back();
 			DX_VERIFY(DxDevice->CreateDescriptorHeap(&DsvDesc, __uuidof(DsvHeap), DsvHeap.put_void()));
 		}
 	}
+
 	virtual void CreateDxTargetView() override {
 		// RTV ターゲットビュー
 		const auto RrvDesc = D3D12_RENDER_TARGET_VIEW_DESC({
@@ -68,7 +93,7 @@ public:
 			.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D,
 			.Texture2D = D3D12_TEX2D_RTV({ .MipSlice = 0, .PlaneSlice = 0 })
 			});
-		auto& RtvHeap = RtvHeaps[0];
+		auto& RtvHeap = DxRtvHeaps[0];
 		auto RtvHandle = RtvHeap->GetCPUDescriptorHandleForHeapStart();
 		const auto RtvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
 		for (auto& i : XrImages[0]) {
@@ -84,31 +109,12 @@ public:
 				.Flags = D3D12_DSV_FLAG_NONE,
 				.Texture2D = D3D12_TEX2D_DSV({ .MipSlice = 0 })
 				});
-			auto& DsvHeap = DsvHeaps[0];
+			auto& DsvHeap = DxDsvHeaps[0];
 			auto DsvHandle = DsvHeap->GetCPUDescriptorHandleForHeapStart();
 			DxDevice->CreateDepthStencilView(XrDepthImages[0][0].texture, &DsvDesc, DsvHandle);
 		}
 	}
-	virtual void CreateDxViewport() override {
-		constexpr FLOAT MinDepth = 0.0f, MaxDepth = 1.0f;
-		uint32_t TotalWidth = 0;
-		for (const auto& i : XrConfigurationViews) {
-			const auto Width = i.recommendedImageRectWidth;
-			const auto Height = i.recommendedImageRectHeight;
-			DxViewports.emplace_back(D3D12_VIEWPORT({
-				.TopLeftX = static_cast<const FLOAT>(TotalWidth), .TopLeftY = 0.0f, 
-				.Width = static_cast<const FLOAT>(Width), .Height = static_cast<const FLOAT>(Height), 
-				.MinDepth = MinDepth, .MaxDepth = MaxDepth
-				}));
-			DxScissorRects.emplace_back(D3D12_RECT({
-				.left = static_cast<const LONG>(TotalWidth), 
-				.top = 0, 
-				.right = static_cast<const LONG>(TotalWidth + Width),
-				.bottom = static_cast<LONG>(Height) 
-				}));
-			TotalWidth += Width;
-		}
-	}
+	
 	virtual void PopulateDxCommandList(const size_t i) override	{
 		const auto CA = DxCommandAllocators[0].get();
 		const auto CL = DxCommandLists[i].get();
@@ -118,14 +124,14 @@ public:
 			CL->RSSetScissorRects(static_cast<UINT>(std::size(DxScissorRects)), std::data(DxScissorRects));
 	
 			// RTV ハンドル
-			auto& RtvHeap = RtvHeaps[0];
+			auto& RtvHeap = DxRtvHeaps[0];
 			auto RtvHandle = RtvHeap->GetCPUDescriptorHandleForHeapStart();
 			const auto RtvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
 			RtvHandle.ptr += RtvIncSize * i;
 
 			if (HasDepth()) {
 				// DSV ハンドル
-				auto& DsvHeap = DsvHeaps[0];
+				auto& DsvHeap = DxDsvHeaps[0];
 				auto DsvHandle = DsvHeap->GetCPUDescriptorHandleForHeapStart();
 
 				// レンダーターゲット
@@ -158,6 +164,7 @@ public:
 		OpenXR::GetXrSwapchainImage();
 
 		CreateDxCommandList();
+
 		CreateDxDescriptorHeap();
 
 		CreateDxTargetView();
@@ -171,50 +178,7 @@ public:
 		OpenXR::BeginXrSession();
 	}
 
-	virtual void DrawXr(const uint32_t Index) override
-	{
-		// 左右のプロジェクション、ビューマトリクスを求める
-		//constexpr auto NearZ = 0.01f;
-		//constexpr auto FarZ = 100.0f;
-		//const auto& Left = XrViews[0];
-		//{
-		//	const auto TanL = std::tanf(Left.fov.angleLeft);
-		//	const auto TanR = std::tanf(Left.fov.angleRight);
-		//	const auto TanD = std::tanf(Left.fov.angleDown);
-		//	const auto TanU = std::tanf(Left.fov.angleUp);
-		//	const auto FovX = TanR - TanL;
-		//	const auto FovY = TanU - TanD;
-
-		//	const auto Aspect = FovX / FovY;
-		//	const auto ProjectionL = DirectX::XMMatrixPerspectiveFovLH(FovY, Aspect, NearZ, FarZ);
-
-		//	const auto& Ori = Left.pose.orientation;
-		//	const auto Quat = DirectX::XMFLOAT4(Ori.x, Ori.y, Ori.z, Ori.w);
-		//	const auto R = DirectX::XMMatrixRotationQuaternion(DirectX::XMLoadFloat4(&Quat));
-		//	const auto& Pos = Left.pose.position;
-		//	const auto T = DirectX::XMMatrixTranslation(Pos.x, Pos.y, Pos.z);
-		//	const auto ViewL = DirectX::XMMatrixInverse(nullptr, DirectX::XMMatrixMultiply(T, R));
-		//}
-		//const auto& Right = XrViews[1];
-		//{
-		//	const auto TanL = std::tanf(Right.fov.angleLeft);
-		//	const auto TanR = std::tanf(Right.fov.angleRight);
-		//	const auto TanD = std::tanf(Right.fov.angleDown);
-		//	const auto TanU = std::tanf(Right.fov.angleUp);
-		//	const auto FovX = TanR - TanL;
-		//	const auto FovY = TanU - TanD;
-
-		//	const auto Aspect = FovX / FovY;
-		//	const auto ProjectionR = DirectX::XMMatrixPerspectiveFovLH(FovY, Aspect, NearZ, FarZ);
-
-		//	const auto& Ori = Right.pose.orientation;
-		//	const auto Quat = DirectX::XMFLOAT4(Ori.x, Ori.y, Ori.z, Ori.w);
-		//	const auto R = DirectX::XMMatrixRotationQuaternion(DirectX::XMLoadFloat4(&Quat));
-		//	const auto& Pos = Right.pose.position;
-		//	const auto T = DirectX::XMMatrixTranslation(Pos.x, Pos.y, Pos.z);
-		//	const auto ViewR = DirectX::XMMatrixInverse(nullptr, DirectX::XMMatrixMultiply(T, R));
-		//}
-
+	virtual void DrawXr(const uint32_t Index) override {
 		DX::WaitForDxFence(DxCommandQueue.get(), DxFence.get());
 		DX::SubmitDxCommand(Index);
 	}
@@ -232,48 +196,5 @@ public:
 		OpenXR::EndXrSession();
 
 		OpenXR::DestroyXr();
-	}
-};
-
-class _XRDX : public XRDX
-{
-	virtual void PopulateDxCommandList(const size_t i) override {
-		const auto CA = DxCommandAllocators[0].get();
-		const auto CL = DxCommandLists[i].get();
-		DX_VERIFY(CL->Reset(CA, nullptr)); {
-			// ビューポート、シザー
-			CL->RSSetViewports(static_cast<UINT>(std::size(DxViewports)), std::data(DxViewports));
-			CL->RSSetScissorRects(static_cast<UINT>(std::size(DxScissorRects)), std::data(DxScissorRects));
-
-			// RTV ハンドル
-			auto& RtvHeap = RtvHeaps[0];
-			auto RtvHandle = RtvHeap->GetCPUDescriptorHandleForHeapStart();
-			const auto RtvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
-			RtvHandle.ptr += RtvIncSize * i;
-
-			if (HasDepth()) {
-				// DSV ハンドル
-				auto& DsvHeap = DsvHeaps[0];
-				auto DsvHandle = DsvHeap->GetCPUDescriptorHandleForHeapStart();
-
-				// レンダーターゲット (RTV, DSV)
-				const std::array RTCHs = { RtvHandle };
-				CL->OMSetRenderTargets(static_cast<UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, &DsvHandle);
-
-				// クリア (RTV, DSV)
-				constexpr std::array<D3D12_RECT, 0> Rects = {};
-				CL->ClearRenderTargetView(RtvHandle, DirectX::Colors::SkyBlue, static_cast<UINT>(std::size(Rects)), std::data(Rects));
-				CL->ClearDepthStencilView(DsvHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, static_cast<UINT>(std::size(Rects)), std::data(Rects));
-			}
-			else {
-				// レンダーターゲット (RTV)
-				const std::array RTCHs = { RtvHandle };
-				CL->OMSetRenderTargets(static_cast<UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, nullptr);
-
-				// クリア (RTV)
-				constexpr std::array<D3D12_RECT, 0> Rects = {};
-				CL->ClearRenderTargetView(RtvHandle, DirectX::Colors::SkyBlue, static_cast<UINT>(std::size(Rects)), std::data(Rects));
-			}
-		} DX_VERIFY(CL->Close());
 	}
 };

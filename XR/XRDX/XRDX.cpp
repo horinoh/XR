@@ -4,6 +4,7 @@
 #include "framework.h"
 #include "XRDX.h"
 #include "ClearXRDX.h"
+#include "TriangleXRDX.h"
 
 #pragma region ADD
 XRDX* Inst = nullptr;
@@ -150,8 +151,8 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 #pragma region ADD
     case WM_CREATE:
     {
-#if false
-        Inst = new _XRDX();
+#if true
+        Inst = new TriangleXRDX();
 #elif true
         Inst = new ClearXRDX();
 #else

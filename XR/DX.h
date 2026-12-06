@@ -7,7 +7,9 @@
 #include <winrt/base.h>
 #include <dxgi1_6.h>
 #include <DirectXColors.h>
+#include <DirectXMath.h>
 #include <comdef.h>
+#include <d3dcompiler.h>
 
 #ifdef _DEBUG
 #define DX_VERIFY(_X) { const auto Res = (_X); if(FAILED(Res)) { _com_error ComError(Res); LOG(std::data(std::format(L" [ {} ] ", ComError.ErrorMessage()))); __debugbreak(); } }
@@ -18,6 +20,18 @@
 class DX 
 {
 public:
+	static constexpr size_t RoundUp256(const size_t Size) { return (Size + 0xff) & ~0xff; }
+private:
+	void CreateDxResource(ID3D12Resource** Resource, const UINT Size, const D3D12_HEAP_TYPE HeapType, const D3D12_RESOURCE_STATES ResState, const void* Source = nullptr);
+
+public:
+	void CreateDxDefaultResource(ID3D12Resource** Resource, const UINT Size) {
+		CreateDxResource(Resource, Size, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_COMMON);
+	}
+	void CreateDxUploadResource(ID3D12Resource** Resource, const UINT Size, const void* Source = nullptr) {
+		CreateDxResource(Resource, Size, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, Source);
+	}
+
 	virtual void CreateDxDevice();
 	virtual void CreateDxCommandQueue();
 
@@ -26,7 +40,13 @@ public:
 
 	virtual void CreateDxCommandList() {}
 
+	virtual void CreateDxGeometry() {}
+
 	virtual void CreateDxViewport() {}
+
+	virtual void CreateDxConstantBuffer() {}
+	virtual void CreateDxRootSignature() {}
+	virtual void CreateDxPipelineState() {}
 
 	virtual void CreateDxDescriptorHeap() {}
 	virtual void CreateDxTargetView() {}
@@ -47,11 +67,28 @@ protected:
 	std::vector<winrt::com_ptr<ID3D12CommandAllocator>> DxCommandAllocators;
 	std::vector<winrt::com_ptr<ID3D12GraphicsCommandList>> DxCommandLists;
 
-	std::vector<winrt::com_ptr<ID3D12DescriptorHeap>> RtvHeaps;
-	std::vector<winrt::com_ptr<ID3D12DescriptorHeap>> DsvHeaps;
-	std::vector<winrt::com_ptr<ID3D12DescriptorHeap>> CbvSrvUavHeaps;
+	using DxVertexBuffer = std::pair<winrt::com_ptr<ID3D12Resource>, D3D12_VERTEX_BUFFER_VIEW>;
+	using DxIndexBuffer = std::pair<winrt::com_ptr<ID3D12Resource>, D3D12_INDEX_BUFFER_VIEW>;
+	using DxIndirectBuffer = std::pair<winrt::com_ptr<ID3D12Resource>, winrt::com_ptr<ID3D12CommandSignature>>;
+	std::vector<DxVertexBuffer> DxVertexBuffers;
+	std::vector<DxIndexBuffer> DxIndexBuffers;
+	std::vector<DxIndirectBuffer> DxIndirectBuffers;
+
+	/*std::vector<D3D12_VERTEX_BUFFER_VIEW> DxVertexBufferViews;
+	std::vector<D3D12_INDEX_BUFFER_VIEW> DxIndexBufferViews;
+	std::vector<winrt::com_ptr<ID3D12CommandSignature>> DxCommandSignatures;*/
 
 	std::vector<D3D12_VIEWPORT> DxViewports;
 	std::vector<D3D12_RECT> DxScissorRects;
+
+	std::vector<winrt::com_ptr<ID3D12Resource>> DxConstantBuffers;
+
+	std::vector<winrt::com_ptr<ID3D12RootSignature>> DxRootSignatures;
+
+	std::vector<winrt::com_ptr<ID3D12PipelineState>> DxPipelineStates;
+
+	std::vector<winrt::com_ptr<ID3D12DescriptorHeap>> DxRtvHeaps;
+	std::vector<winrt::com_ptr<ID3D12DescriptorHeap>> DxDsvHeaps;
+	std::vector<winrt::com_ptr<ID3D12DescriptorHeap>> DxCbvSrvUavHeaps;
 };
 #endif
