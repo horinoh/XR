@@ -15,9 +15,9 @@ public:
 	virtual void CreateDxGeometry() override {
 		// 頂点バッファ
 		constexpr std::array Vertices = {
-				DirectX::XMFLOAT3({ 0.0f, 0.5f, 0.0f }),
-				DirectX::XMFLOAT3({ -0.5f, -0.5f, 0.0f }),
-				DirectX::XMFLOAT3({ 0.5f, -0.5f, 0.0f }),
+			DirectX::XMFLOAT3({ 0.0f, 0.5f, 0.0f }),
+			DirectX::XMFLOAT3({ -0.5f, -0.5f, 0.0f }),
+			DirectX::XMFLOAT3({ 0.5f, -0.5f, 0.0f }),
 		};
 		auto& VB = DxVertexBuffers.emplace_back();
 		DX::CreateDxDefaultResource(VB.first.put(), static_cast<const UINT>(sizeof(Vertices)));
@@ -45,13 +45,13 @@ public:
 		};
 		auto& ID = DxIndirectBuffers.emplace_back();
 		DX::CreateDxDefaultResource(ID.first.put(), static_cast<const UINT>(sizeof(DIA)));
-		auto& CS = ID.second;
 		constexpr std::array IADs = { D3D12_INDIRECT_ARGUMENT_DESC({ .Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED }), };
 		const D3D12_COMMAND_SIGNATURE_DESC CSD = {
 			.ByteStride = static_cast<const UINT>(sizeof(DIA)),
 			.NumArgumentDescs = static_cast<const UINT>(std::size(IADs)), .pArgumentDescs = std::data(IADs),
 			.NodeMask = 0
 		};
+		auto& CS = ID.second;
 		DX_VERIFY(DxDevice->CreateCommandSignature(&CSD, nullptr, __uuidof(CS), CS.put_void()));
 
 		winrt::com_ptr<ID3D12Resource> UploadResIndirect;
@@ -109,11 +109,11 @@ public:
 	virtual void CreateDxConstantBuffer() override {
 		// フレーム毎 b0 (ViewProjection)
 		const std::array ViewProjs = { DirectX::XMMatrixIdentity(), DirectX::XMMatrixIdentity() }; // 左右分
-		DX::CreateDxUploadResource(DxConstantBuffers.emplace_back().put(), static_cast<const UINT>(sizeof(ViewProjs)), std::data(ViewProjs));
+		DX::CreateDxUploadResource(DxConstantBuffers.emplace_back().put(), static_cast<const UINT>(RoundUp256(sizeof(ViewProjs))), std::data(ViewProjs));
 
 		// オブジェクト毎 b1 (World)
 		const std::array World = { DirectX::XMMatrixIdentity() };
-		DX::CreateDxUploadResource(DxConstantBuffers.emplace_back().put(), static_cast<const UINT>(sizeof(World)), std::data(World));
+		DX::CreateDxUploadResource(DxConstantBuffers.emplace_back().put(), static_cast<const UINT>(RoundUp256(sizeof(World))), std::data(World));
 	}
 
 	virtual void CreateDxRootSignature() override {
@@ -293,11 +293,8 @@ public:
 
 		auto CbvHandle = CbvHeap->GetCPUDescriptorHandleForHeapStart();
 		const auto CbvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-		for (size_t i = 0; i < std::size(DxConstantBuffers); ++i) {
-			const D3D12_CONSTANT_BUFFER_VIEW_DESC CBVD = {
-				.BufferLocation = DxConstantBuffers[i]->GetGPUVirtualAddress(),
-				.SizeInBytes = 256,
-			};
+		for (const auto& i : DxConstantBuffers) {
+			const D3D12_CONSTANT_BUFFER_VIEW_DESC CBVD = { .BufferLocation = i->GetGPUVirtualAddress(), .SizeInBytes = static_cast<const UINT>(i->GetDesc().Width), };
 			DxDevice->CreateConstantBufferView(&CBVD, CbvHandle);
 			CbvHandle.ptr += CbvIncSize;
 		}
