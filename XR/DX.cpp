@@ -35,6 +35,12 @@ void DX::CreateDxResource(ID3D12Resource** Resource, const UINT Size, const D3D1
 
 void DX::CreateDxDevice()
 {
+#ifdef _DEBUG
+	winrt::com_ptr<ID3D12Debug> Debug;
+	DX_VERIFY(D3D12GetDebugInterface(__uuidof(Debug), Debug.put_void()));
+	Debug->EnableDebugLayer();
+#endif
+
 	// アダプタ (GPU) の列挙
 	DX_VERIFY(CreateDXGIFactory2(0, __uuidof(DxFactory), DxFactory.put_void()));
 	std::vector<DXGI_ADAPTER_DESC1> AdapterDescs;
@@ -52,6 +58,11 @@ void DX::CreateDxDevice()
 
 	DX_VERIFY(D3D12CreateDevice(DxAdapter.get(), D3D_FEATURE_LEVEL_12_2, __uuidof(DxDevice), DxDevice.put_void()));
 	LOGA("[D3D12CreateDevice]\n");
+
+	// ジオメトリシェーダー以外で SV_ViewportArrayIndex を使用できるかチェック
+	D3D12_FEATURE_DATA_D3D12_OPTIONS FDO = {};
+	DX_VERIFY(DxDevice->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &FDO, sizeof(FDO)));
+	assert(FDO.VPAndRTArrayIndexFromAnyShaderFeedingRasterizerSupportedWithoutGSEmulation && "VPAndRTArrayIndexFromAnyShaderFeedingRasterizerSupportedWithoutGSEmulation がサポートされていません");
 }
 void DX::CreateDxCommandQueue() 
 {

@@ -479,8 +479,10 @@ void OpenXR::UpdateXr()
 				XR_VERIFY(xrWaitSwapchainImage(XrDepthSwapchains[i], &SIWI));
 			}
 
-			XrProjectionViews[i].fov = XrViews[i].fov;
-			XrProjectionViews[i].pose = XrViews[i].pose;
+			//XrProjectionViews[0].fov = XrViews[0].fov;
+			//XrProjectionViews[1].fov = XrViews[1].fov;
+			//XrProjectionViews[0].pose = XrViews[0].pose;
+			//XrProjectionViews[1].pose = XrViews[1].pose;
 
 			DrawXr(Index);
 

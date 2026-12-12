@@ -1,16 +1,19 @@
 ﻿#pragma once
 
+#include "Resource.h"
+
 #if defined(XR_USE_GRAPHICS_API_D3D12)
 #include "..\DX.h"
 #endif
 #include "..\OpenXR.h"
 #include "..\SRD.h"
-#include "XRDX.h"
+#include "..\XRDX.h"
 
 class TriangleXRDX : public XRDX
 {
 private:
 	using Super = XRDX;
+
 public:
 	virtual void CreateDxGeometry() override {
 		// 頂点バッファ
@@ -103,25 +106,11 @@ public:
 				CL->ResourceBarrier(static_cast<UINT>(std::size(RBs)), std::data(RBs));
 			} DX_VERIFY(CL->Close());
 			SubmitDxCommand(0);
+			WaitForDxFence(DxCommandQueue.get(), DxFence.get());
 		}
 	}
 
-	virtual void CreateDxConstantBuffer() override {
-		// フレーム毎 b0 (ViewProjection)
-		const std::array ViewProjs = { DirectX::XMMatrixIdentity(), DirectX::XMMatrixIdentity() }; // 左右分
-		DX::CreateDxUploadResource(DxConstantBuffers.emplace_back().put(), static_cast<const UINT>(RoundUp256(sizeof(ViewProjs))), std::data(ViewProjs));
-
-		// オブジェクト毎 b1 (World)
-		const std::array World = { DirectX::XMMatrixIdentity() };
-		DX::CreateDxUploadResource(DxConstantBuffers.emplace_back().put(), static_cast<const UINT>(RoundUp256(sizeof(World))), std::data(World));
-	}
-
 	virtual void CreateDxRootSignature() override {
-		// ルートシグネチャバージョンをチェック
-		D3D12_FEATURE_DATA_ROOT_SIGNATURE FDRS = { .HighestVersion = D3D_ROOT_SIGNATURE_VERSION_1_2 };
-		DX_VERIFY(DxDevice->CheckFeatureSupport(D3D12_FEATURE_ROOT_SIGNATURE, reinterpret_cast<void*>(&FDRS), sizeof(FDRS)));
-		assert(D3D_ROOT_SIGNATURE_VERSION_1_2 == FDRS.HighestVersion && "");
-
 		// ルートパラメータ (頂点シェーダ CBV b0, b1)
 		constexpr std::array PerFrame_CBVs = {
 			D3D12_DESCRIPTOR_RANGE1({
@@ -140,7 +129,7 @@ public:
 			}),
 		};
 		const std::array RPs = {
-			// フレーム毎 b0 (ViewProjection)
+			// フレーム毎 b0 (ViewProj)
 			D3D12_ROOT_PARAMETER1({
 				.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
 				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(PerFrame_CBVs), .pDescriptorRanges = std::data(PerFrame_CBVs) }),
@@ -162,6 +151,7 @@ public:
 			.NumParameters = static_cast<const UINT>(std::size(RPs)), .pParameters = std::data(RPs),
 			.NumStaticSamplers = static_cast<const UINT>(std::size(SSDs)), .pStaticSamplers = std::data(SSDs),
 			.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |
+			//D3D12_ROOT_SIGNATURE_FLAG_DENY_VERTEX_SHADER_ROOT_ACCESS |
 			D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS |
 			D3D12_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS |
 			D3D12_ROOT_SIGNATURE_FLAG_DENY_GEOMETRY_SHADER_ROOT_ACCESS |
@@ -169,6 +159,9 @@ public:
 			D3D12_ROOT_SIGNATURE_FLAG_DENY_AMPLIFICATION_SHADER_ROOT_ACCESS |
 			D3D12_ROOT_SIGNATURE_FLAG_DENY_MESH_SHADER_ROOT_ACCESS,
 		};
+		// ルートシグネチャバージョンを取得
+		D3D12_FEATURE_DATA_ROOT_SIGNATURE FDRS = { .HighestVersion = D3D_ROOT_SIGNATURE_VERSION_1_2 };
+		DX_VERIFY(DxDevice->CheckFeatureSupport(D3D12_FEATURE_ROOT_SIGNATURE, reinterpret_cast<void*>(&FDRS), sizeof(FDRS)));
 		const D3D12_VERSIONED_ROOT_SIGNATURE_DESC VRSD = { .Version = FDRS.HighestVersion, .Desc_1_2 = RSD, };
 		winrt::com_ptr<ID3DBlob> Blob;
 		winrt::com_ptr<ID3DBlob> ErrorBlob;
@@ -185,8 +178,8 @@ public:
 
 		// シェーダー
 		std::vector<winrt::com_ptr<ID3DBlob>> Blobs;
-		DX_VERIFY(D3DReadFileToBlob(std::data((std::filesystem::path(".") / "VertexShader.cso").wstring()), Blobs.emplace_back().put()));
-		DX_VERIFY(D3DReadFileToBlob(std::data((std::filesystem::path(".") / "PixelShader.cso").wstring()), Blobs.emplace_back().put()));
+		DX_VERIFY(D3DReadFileToBlob(std::data((std::filesystem::path(".") / "TriangleXRDX.vs.cso").wstring()), Blobs.emplace_back().put()));
+		DX_VERIFY(D3DReadFileToBlob(std::data((std::filesystem::path(".") / "TriangleXRDX.ps.cso").wstring()), Blobs.emplace_back().put()));
 		const std::array SBCs = {
 			D3D12_SHADER_BYTECODE({ .pShaderBytecode = Blobs[0]->GetBufferPointer(), .BytecodeLength = Blobs[0]->GetBufferSize() }),
 			D3D12_SHADER_BYTECODE({ .pShaderBytecode = Blobs[1]->GetBufferPointer(), .BytecodeLength = Blobs[1]->GetBufferSize() }),
@@ -228,7 +221,7 @@ public:
 		};
 
 		// インプットエレメント
-		const std::vector IEDs = {
+		const std::array IEDs = {
 			// 頂点毎 (Per Vertex)
 			D3D12_INPUT_ELEMENT_DESC({ .SemanticName = "POSITION", .SemanticIndex = 0, .Format = DXGI_FORMAT_R32G32B32_FLOAT, .InputSlot = 0, .AlignedByteOffset = D3D12_APPEND_ALIGNED_ELEMENT, .InputSlotClass = D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, .InstanceDataStepRate = 0 }),
 			//D3D12_INPUT_ELEMENT_DESC({ .SemanticName = "NORMAL", .SemanticIndex = 0, .Format = DXGI_FORMAT_R32G32B32_FLOAT, .InputSlot = 0, .AlignedByteOffset = D3D12_APPEND_ALIGNED_ELEMENT, .InputSlotClass = D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, .InstanceDataStepRate = 0 }),
@@ -254,7 +247,7 @@ public:
 				.RasterizedStream = 0
 			}),
 			.BlendState = D3D12_BLEND_DESC({
-				.AlphaToCoverageEnable = TRUE,
+				.AlphaToCoverageEnable = FALSE,
 				.IndependentBlendEnable = FALSE,
 				.RenderTarget = {}
 			}),
@@ -277,28 +270,6 @@ public:
 		auto& PS = DxPipelineStates.emplace_back();
 		DX_VERIFY(DxDevice->CreateGraphicsPipelineState(&GPSD, __uuidof(PS), PS.put_void()));
 	}
-	
-	virtual void CreateDxDescriptorHeap() override {
-		Super::CreateDxDescriptorHeap();
-
-		// CSV デスクリプタヒープ
-		const D3D12_DESCRIPTOR_HEAP_DESC CbvDesc = {
-			.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
-			.NumDescriptors = static_cast<UINT>(std::size(DxConstantBuffers)),
-			.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
-			.NodeMask = 0
-		};
-		auto& CbvHeap = DxCbvSrvUavHeaps.emplace_back();
-		DX_VERIFY(DxDevice->CreateDescriptorHeap(&CbvDesc, __uuidof(CbvHeap), CbvHeap.put_void()));
-
-		auto CbvHandle = CbvHeap->GetCPUDescriptorHandleForHeapStart();
-		const auto CbvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-		for (const auto& i : DxConstantBuffers) {
-			const D3D12_CONSTANT_BUFFER_VIEW_DESC CBVD = { .BufferLocation = i->GetGPUVirtualAddress(), .SizeInBytes = static_cast<const UINT>(i->GetDesc().Width), };
-			DxDevice->CreateConstantBufferView(&CBVD, CbvHandle);
-			CbvHandle.ptr += CbvIncSize;
-		}
-	}
 
 	virtual void PopulateDxCommandList(const size_t i) override {
 		const auto CA = DxCommandAllocators[0].get();
@@ -319,7 +290,7 @@ public:
 
 				auto CbvHandle = CbvHeap->GetGPUDescriptorHandleForHeapStart();
 				const auto CbvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-				// フレーム毎 CBV b0 (ViewProjection)
+				// フレーム毎 CBV b0 (ViewProj)
 				CL->SetGraphicsRootDescriptorTable(0, CbvHandle);
 				// オブジェクト毎 CBV b1 (World)
 				CbvHandle.ptr += CbvIncSize;
@@ -360,105 +331,16 @@ public:
 				CL->ClearRenderTargetView(RtvHandle, DirectX::Colors::SkyBlue, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
 			}
 
-			// 描画
+			// 描画コマンド発行
 			{
 				const std::array VBViews = { DxVertexBuffers[0].second };
 				CL->IASetVertexBuffers(0, static_cast<const UINT>(std::size(VBViews)), std::data(VBViews));
 				CL->IASetIndexBuffer(&DxIndexBuffers[0].second);
 
 				CL->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-				
+
 				CL->ExecuteIndirect(DxIndirectBuffers[0].second.get(), 1, DxIndirectBuffers[0].first.get(), 0, nullptr, 0);
 			}
 		} DX_VERIFY(CL->Close());
-	}
-
-	virtual void Init() override {
-		OpenXR::CreateXrInstance();
-
-		DX::CreateDxDevice();
-		DX::CreateDxCommandQueue();
-
-		DX::CreateDxFence();
-
-#if defined(XR_USE_GRAPHICS_API_D3D12)
-		OpenXR::CreateSession(DX::DxDevice.get(), DX::DxCommandQueue.get());
-#endif
-		SRD::EnumerateSrdDevice();
-
-		OpenXR::CreateXrReferenceSpace();
-		OpenXR::CreateXrViews();
-
-		OpenXR::CreateXrSwapchain(DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, DXGI_FORMAT_D32_FLOAT);
-		OpenXR::GetXrSwapchainImage();
-
-		CreateDxCommandList();
-
-		CreateDxGeometry();
-
-		CreateDxConstantBuffer();
-
-		CreateDxRootSignature();
-		
-		CreateDxPipelineState();
-
-		CreateDxDescriptorHeap();
-
-		CreateDxTargetView();
-
-		CreateDxViewport();
-
-		for (auto i = 0; i < std::size(DxCommandLists); ++i) {
-			PopulateDxCommandList(i);
-		}
-
-		OpenXR::BeginXrSession();
-	}
-
-	virtual void DrawXr(const uint32_t Index) override
-	{
-		// 左右のプロジェクション、ビューマトリクスを求める
-		//constexpr auto NearZ = 0.01f;
-		//constexpr auto FarZ = 100.0f;
-		//const auto& Left = XrViews[0];
-		//{
-		//	const auto TanL = std::tanf(Left.fov.angleLeft);
-		//	const auto TanR = std::tanf(Left.fov.angleRight);
-		//	const auto TanD = std::tanf(Left.fov.angleDown);
-		//	const auto TanU = std::tanf(Left.fov.angleUp);
-		//	const auto FovX = TanR - TanL;
-		//	const auto FovY = TanU - TanD;
-
-		//	const auto Aspect = FovX / FovY;
-		//	const auto ProjectionL = DirectX::XMMatrixPerspectiveFovLH(FovY, Aspect, NearZ, FarZ);
-
-		//	const auto& Ori = Left.pose.orientation;
-		//	const auto Quat = DirectX::XMFLOAT4(Ori.x, Ori.y, Ori.z, Ori.w);
-		//	const auto R = DirectX::XMMatrixRotationQuaternion(DirectX::XMLoadFloat4(&Quat));
-		//	const auto& Pos = Left.pose.position;
-		//	const auto T = DirectX::XMMatrixTranslation(Pos.x, Pos.y, Pos.z);
-		//	const auto ViewL = DirectX::XMMatrixInverse(nullptr, DirectX::XMMatrixMultiply(T, R));
-		//}
-		//const auto& Right = XrViews[1];
-		//{
-		//	const auto TanL = std::tanf(Right.fov.angleLeft);
-		//	const auto TanR = std::tanf(Right.fov.angleRight);
-		//	const auto TanD = std::tanf(Right.fov.angleDown);
-		//	const auto TanU = std::tanf(Right.fov.angleUp);
-		//	const auto FovX = TanR - TanL;
-		//	const auto FovY = TanU - TanD;
-
-		//	const auto Aspect = FovX / FovY;
-		//	const auto ProjectionR = DirectX::XMMatrixPerspectiveFovLH(FovY, Aspect, NearZ, FarZ);
-
-		//	const auto& Ori = Right.pose.orientation;
-		//	const auto Quat = DirectX::XMFLOAT4(Ori.x, Ori.y, Ori.z, Ori.w);
-		//	const auto R = DirectX::XMMatrixRotationQuaternion(DirectX::XMLoadFloat4(&Quat));
-		//	const auto& Pos = Right.pose.position;
-		//	const auto T = DirectX::XMMatrixTranslation(Pos.x, Pos.y, Pos.z);
-		//	const auto ViewR = DirectX::XMMatrixInverse(nullptr, DirectX::XMMatrixMultiply(T, R));
-		//}
-
-		Super::DrawXr(Index);
 	}
 };

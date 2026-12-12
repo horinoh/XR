@@ -2,9 +2,7 @@
 //
 
 #include "framework.h"
-#include "XRDX.h"
 #include "ClearXRDX.h"
-#include "TriangleXRDX.h"
 
 #pragma region ADD
 XRDX* Inst = nullptr;
@@ -151,13 +149,8 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 #pragma region ADD
     case WM_CREATE:
     {
-#if true
-        Inst = new TriangleXRDX();
-#elif true
         Inst = new ClearXRDX();
-#else
-        Inst = new XRDX();
-#endif
+        //Inst = new XRDX();
         Inst->Init();
         constexpr UINT_PTR IDT_TIMER1 = 1000;
         SetTimer(hWnd, IDT_TIMER1, 1000 / 60, nullptr);

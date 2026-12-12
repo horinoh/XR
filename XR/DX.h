@@ -11,6 +11,8 @@
 #include <comdef.h>
 #include <d3dcompiler.h>
 
+//#include <SimpleMath.h>
+
 #ifdef _DEBUG
 #define DX_VERIFY(_X) { const auto Res = (_X); if(FAILED(Res)) { _com_error ComError(Res); LOG(std::data(std::format(L" [ {} ] ", ComError.ErrorMessage()))); __debugbreak(); } }
 #else
@@ -73,10 +75,6 @@ protected:
 	std::vector<DxVertexBuffer> DxVertexBuffers;
 	std::vector<DxIndexBuffer> DxIndexBuffers;
 	std::vector<DxIndirectBuffer> DxIndirectBuffers;
-
-	/*std::vector<D3D12_VERTEX_BUFFER_VIEW> DxVertexBufferViews;
-	std::vector<D3D12_INDEX_BUFFER_VIEW> DxIndexBufferViews;
-	std::vector<winrt::com_ptr<ID3D12CommandSignature>> DxCommandSignatures;*/
 
 	std::vector<D3D12_VIEWPORT> DxViewports;
 	std::vector<D3D12_RECT> DxScissorRects;

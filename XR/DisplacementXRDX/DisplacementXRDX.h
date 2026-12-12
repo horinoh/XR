@@ -1,0 +1,243 @@
+﻿#pragma once
+
+#include "Resource.h"
+
+#if defined(XR_USE_GRAPHICS_API_D3D12)
+#include "..\DX.h"
+#endif
+#include "..\OpenXR.h"
+#include "..\SRD.h"
+#include "..\XRDX.h"
+
+class DisplacementXRDX : public XRDX
+{
+private:
+	using Super = XRDX;
+
+public:
+	virtual void CreateDxRootSignature() override {
+		// ルートパラメータ (ドメインシェーダ CBV b0, b1)
+		constexpr std::array PerFrame_CBVs = {
+			D3D12_DESCRIPTOR_RANGE1({
+				.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_CBV,
+				.NumDescriptors = 1, .BaseShaderRegister = 0, .RegisterSpace = 0,
+				.Flags = D3D12_DESCRIPTOR_RANGE_FLAG_NONE,
+				.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
+			}),
+		};
+		constexpr std::array PerObject_CBVs = {
+			D3D12_DESCRIPTOR_RANGE1({
+				.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_CBV,
+				.NumDescriptors = 1, .BaseShaderRegister = 1, .RegisterSpace = 0,
+				.Flags = D3D12_DESCRIPTOR_RANGE_FLAG_NONE,
+				.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
+			}),
+		};
+		const std::array RPs = {
+			// フレーム毎 b0 (ViewProj)
+			D3D12_ROOT_PARAMETER1({
+				.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(PerFrame_CBVs), .pDescriptorRanges = std::data(PerFrame_CBVs) }),
+				.ShaderVisibility = D3D12_SHADER_VISIBILITY_DOMAIN
+			}),
+				// オブジェクト毎 b1 (World)
+				D3D12_ROOT_PARAMETER1({
+					.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+					.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(PerObject_CBVs), .pDescriptorRanges = std::data(PerObject_CBVs) }),
+					.ShaderVisibility = D3D12_SHADER_VISIBILITY_DOMAIN
+				}),
+		};
+
+		// スタティックサンプラ
+		constexpr std::array<D3D12_STATIC_SAMPLER_DESC1, 0> SSDs = {};
+
+		// シリアライズ (入力インプット、シェーダアクセスの指定)
+		const D3D12_ROOT_SIGNATURE_DESC2 RSD = {
+			.NumParameters = static_cast<const UINT>(std::size(RPs)), .pParameters = std::data(RPs),
+			.NumStaticSamplers = static_cast<const UINT>(std::size(SSDs)), .pStaticSamplers = std::data(SSDs),
+			.Flags = //D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |
+			D3D12_ROOT_SIGNATURE_FLAG_DENY_VERTEX_SHADER_ROOT_ACCESS |
+			D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS |
+			//D3D12_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS |
+			D3D12_ROOT_SIGNATURE_FLAG_DENY_GEOMETRY_SHADER_ROOT_ACCESS |
+			D3D12_ROOT_SIGNATURE_FLAG_DENY_PIXEL_SHADER_ROOT_ACCESS |
+			D3D12_ROOT_SIGNATURE_FLAG_DENY_AMPLIFICATION_SHADER_ROOT_ACCESS |
+			D3D12_ROOT_SIGNATURE_FLAG_DENY_MESH_SHADER_ROOT_ACCESS,
+		};
+		// ルートシグネチャバージョンを取得
+		D3D12_FEATURE_DATA_ROOT_SIGNATURE FDRS = { .HighestVersion = D3D_ROOT_SIGNATURE_VERSION_1_2 };
+		DX_VERIFY(DxDevice->CheckFeatureSupport(D3D12_FEATURE_ROOT_SIGNATURE, reinterpret_cast<void*>(&FDRS), sizeof(FDRS)));
+		const D3D12_VERSIONED_ROOT_SIGNATURE_DESC VRSD = { .Version = FDRS.HighestVersion, .Desc_1_2 = RSD, };
+		winrt::com_ptr<ID3DBlob> Blob;
+		winrt::com_ptr<ID3DBlob> ErrorBlob;
+		DX_VERIFY(D3D12SerializeVersionedRootSignature(&VRSD, Blob.put(), ErrorBlob.put()));
+
+		// ルートシグネチャを作成
+		auto& RS = DxRootSignatures.emplace_back();
+		DX_VERIFY(DxDevice->CreateRootSignature(0, Blob->GetBufferPointer(), Blob->GetBufferSize(), __uuidof(RS), RS.put_void()));
+	}
+
+	virtual void CreateDxPipelineState() override {
+		// ルートシグネチャ
+		const auto RS = DxRootSignatures[0].get();
+
+		// シェーダー
+		std::vector<winrt::com_ptr<ID3DBlob>> Blobs;
+		DX_VERIFY(D3DReadFileToBlob(std::data((std::filesystem::path(".") / "DisplacementXRDX.vs.cso").wstring()), Blobs.emplace_back().put()));
+		DX_VERIFY(D3DReadFileToBlob(std::data((std::filesystem::path(".") / "DisplacementXRDX.hs.cso").wstring()), Blobs.emplace_back().put()));
+		DX_VERIFY(D3DReadFileToBlob(std::data((std::filesystem::path(".") / "DisplacementXRDX.ds.cso").wstring()), Blobs.emplace_back().put()));
+		DX_VERIFY(D3DReadFileToBlob(std::data((std::filesystem::path(".") / "DisplacementXRDX.ps.cso").wstring()), Blobs.emplace_back().put()));
+		const std::array SBCs = {
+			D3D12_SHADER_BYTECODE({ .pShaderBytecode = Blobs[0]->GetBufferPointer(), .BytecodeLength = Blobs[0]->GetBufferSize() }),
+			D3D12_SHADER_BYTECODE({ .pShaderBytecode = Blobs[1]->GetBufferPointer(), .BytecodeLength = Blobs[1]->GetBufferSize() }),
+			D3D12_SHADER_BYTECODE({ .pShaderBytecode = Blobs[2]->GetBufferPointer(), .BytecodeLength = Blobs[2]->GetBufferSize() }),
+			D3D12_SHADER_BYTECODE({ .pShaderBytecode = Blobs[3]->GetBufferPointer(), .BytecodeLength = Blobs[3]->GetBufferSize() }),
+		};
+		constexpr D3D12_SHADER_BYTECODE NullSBC = { .pShaderBytecode = nullptr, .BytecodeLength = 0 };
+
+		// レンダーターゲットのブレンド
+		const std::vector RTBDs = {
+			D3D12_RENDER_TARGET_BLEND_DESC({
+				.BlendEnable = FALSE, .LogicOpEnable = FALSE,
+				.SrcBlend = D3D12_BLEND_ONE, .DestBlend = D3D12_BLEND_ZERO, .BlendOp = D3D12_BLEND_OP_ADD,
+				.SrcBlendAlpha = D3D12_BLEND_ONE, .DestBlendAlpha = D3D12_BLEND_ZERO, .BlendOpAlpha = D3D12_BLEND_OP_ADD,
+				.LogicOp = D3D12_LOGIC_OP_NOOP,
+				.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL,
+			}),
+		};
+
+		// ラスタライザステート
+		constexpr D3D12_RASTERIZER_DESC RD = {
+			//.FillMode = D3D12_FILL_MODE_SOLID,
+			.FillMode = D3D12_FILL_MODE_WIREFRAME,
+			.CullMode = D3D12_CULL_MODE_BACK, .FrontCounterClockwise = TRUE,
+			.DepthBias = D3D12_DEFAULT_DEPTH_BIAS, .DepthBiasClamp = D3D12_DEFAULT_DEPTH_BIAS_CLAMP, .SlopeScaledDepthBias = D3D12_DEFAULT_SLOPE_SCALED_DEPTH_BIAS,
+			.DepthClipEnable = TRUE,
+			.MultisampleEnable = FALSE, .AntialiasedLineEnable = FALSE, .ForcedSampleCount = 0,
+			.ConservativeRaster = D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF
+		};
+
+		// デプスステンシルステート
+		constexpr D3D12_DEPTH_STENCILOP_DESC DSOD = {
+			.StencilFailOp = D3D12_STENCIL_OP_KEEP,
+			.StencilDepthFailOp = D3D12_STENCIL_OP_KEEP,
+			.StencilPassOp = D3D12_STENCIL_OP_KEEP,
+			.StencilFunc = D3D12_COMPARISON_FUNC_ALWAYS
+		};
+		const D3D12_DEPTH_STENCIL_DESC DSD = {
+			.DepthEnable = HasDepth(), .DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL, .DepthFunc = D3D12_COMPARISON_FUNC_LESS,
+			.StencilEnable = FALSE, .StencilReadMask = D3D12_DEFAULT_STENCIL_READ_MASK, .StencilWriteMask = D3D12_DEFAULT_STENCIL_WRITE_MASK,
+			.FrontFace = DSOD, .BackFace = DSOD
+		};
+
+		// インプットエレメント
+		const std::array<D3D12_INPUT_ELEMENT_DESC, 0> IEDs = {};
+
+		// レンダーターゲットフォーマット
+		const std::array RTVFormats = { static_cast<const DXGI_FORMAT>(XrSwapchainFormat) };
+
+		// デプスステンシルフォーマット
+		const auto DSVFormat = DSD.DepthEnable ? static_cast<const DXGI_FORMAT>(XrDepthSwapchainFormat) : DXGI_FORMAT_UNKNOWN;
+
+		D3D12_GRAPHICS_PIPELINE_STATE_DESC GPSD = {
+			.pRootSignature = RS,
+			.VS = SBCs[0], .PS = SBCs[3], .DS = SBCs[2], .HS = SBCs[1], .GS = NullSBC,
+			.StreamOutput = D3D12_STREAM_OUTPUT_DESC({
+				.pSODeclaration = nullptr, .NumEntries = 0,
+				.pBufferStrides = nullptr, .NumStrides = 0,
+				.RasterizedStream = 0
+			}),
+			.BlendState = D3D12_BLEND_DESC({
+				.AlphaToCoverageEnable = FALSE,
+				.IndependentBlendEnable = FALSE,
+				.RenderTarget = {}
+			}),
+			.SampleMask = D3D12_DEFAULT_SAMPLE_MASK,
+			.RasterizerState = RD,
+			.DepthStencilState = DSD,
+			.InputLayout = D3D12_INPUT_LAYOUT_DESC({ .pInputElementDescs = std::data(IEDs), .NumElements = static_cast<const UINT>(std::size(IEDs)) }),
+			.IBStripCutValue = D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_DISABLED,
+			.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_PATCH,
+			.NumRenderTargets = static_cast<const UINT>(std::size(RTVFormats)), .RTVFormats = {},
+			.DSVFormat = DSVFormat,
+			.SampleDesc = DXGI_SAMPLE_DESC({ .Count = 1, .Quality = 0 }),
+			.NodeMask = 0,
+			.CachedPSO = D3D12_CACHED_PIPELINE_STATE({ .pCachedBlob = nullptr, .CachedBlobSizeInBytes = 0 }),
+			.Flags = D3D12_PIPELINE_STATE_FLAG_NONE
+		};
+		std::ranges::copy(RTBDs, GPSD.BlendState.RenderTarget);
+		std::ranges::copy(RTVFormats, GPSD.RTVFormats);
+
+		auto& PS = DxPipelineStates.emplace_back();
+		DX_VERIFY(DxDevice->CreateGraphicsPipelineState(&GPSD, __uuidof(PS), PS.put_void()));
+	}
+
+	virtual void PopulateDxCommandList(const size_t i) override {
+		const auto CA = DxCommandAllocators[0].get();
+		const auto CL = DxCommandLists[i].get();
+		DX_VERIFY(CL->Reset(CA, nullptr)); {
+			// ルートシグネチャ
+			CL->SetGraphicsRootSignature(DxRootSignatures[0].get());
+
+			// パイプラインステート
+			CL->SetPipelineState(DxPipelineStates[0].get());
+
+			// CBV
+			{
+				auto& CbvHeap = DxCbvSrvUavHeaps[0];
+
+				const std::array DHs = { CbvHeap.get() };
+				CL->SetDescriptorHeaps(static_cast<const UINT>(std::size(DHs)), std::data(DHs));
+
+				auto CbvHandle = CbvHeap->GetGPUDescriptorHandleForHeapStart();
+				const auto CbvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+				// フレーム毎 CBV b0 (ViewProj)
+				CL->SetGraphicsRootDescriptorTable(0, CbvHandle);
+				// オブジェクト毎 CBV b1 (World)
+				CbvHandle.ptr += CbvIncSize;
+				CL->SetGraphicsRootDescriptorTable(1, CbvHandle);
+
+				// ビューポート、シザー
+				CL->RSSetViewports(static_cast<const UINT>(std::size(DxViewports)), std::data(DxViewports));
+				CL->RSSetScissorRects(static_cast<const UINT>(std::size(DxScissorRects)), std::data(DxScissorRects));
+			}
+
+			// RTV ハンドル
+			auto& RtvHeap = DxRtvHeaps[0];
+			auto RtvHandle = RtvHeap->GetCPUDescriptorHandleForHeapStart();
+			const auto RtvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+			RtvHandle.ptr += RtvIncSize * i;
+
+			if (HasDepth()) {
+				// DSV ハンドル
+				auto& DsvHeap = DxDsvHeaps[0];
+				auto DsvHandle = DsvHeap->GetCPUDescriptorHandleForHeapStart();
+
+				// レンダーターゲット (RTV, DSV)
+				const std::array RTCHs = { RtvHandle };
+				CL->OMSetRenderTargets(static_cast<const UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, &DsvHandle);
+
+				// クリア (RTV, DSV)
+				constexpr std::array<D3D12_RECT, 0> Rects = {};
+				CL->ClearRenderTargetView(RtvHandle, DirectX::Colors::SkyBlue, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
+				CL->ClearDepthStencilView(DsvHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
+			}
+			else {
+				// レンダーターゲット (RTV)
+				const std::array RTCHs = { RtvHandle };
+				CL->OMSetRenderTargets(static_cast<const UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, nullptr);
+
+				// クリア (RTV)
+				constexpr std::array<D3D12_RECT, 0> Rects = {};
+				CL->ClearRenderTargetView(RtvHandle, DirectX::Colors::SkyBlue, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
+			}
+
+			// 描画コマンド発行
+			{
+				CL->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_1_CONTROL_POINT_PATCHLIST);
+
+				CL->ExecuteIndirect(DxIndirectBuffers[0].second.get(), 1, DxIndirectBuffers[0].first.get(), 0, nullptr, 0);
+			}
+		} DX_VERIFY(CL->Close());
+	}
+};

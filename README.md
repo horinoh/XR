@@ -1,5 +1,7 @@
 # XR
 
+- プロジェクト右クリック - Properties - Configuration Properties - General - C++ Language Standard を ISO C++23 にする
+
 ## OpenXR
 - ~~ソリューション右クリック - Manage NuGetPackages for... - Browse - OpenXR Khronos で検索してインストール~~
 - [OpenXR](https://github.com/KhronosGroup/OpenXR-SDK/releases) から .nupkg をダウンロード

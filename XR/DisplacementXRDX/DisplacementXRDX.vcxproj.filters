@@ -1,0 +1,132 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
+      <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
+    </Filter>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
+      <Extensions>h;hh;hpp;hxx;h++;hm;inl;inc;ipp;xsd</Extensions>
+    </Filter>
+    <Filter Include="Resource Files">
+      <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
+      <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
+    </Filter>
+    <Filter Include="Shader Files">
+      <UniqueIdentifier>{c7323f46-ee55-4b2e-b61e-3612659cebc6}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\common">
+      <UniqueIdentifier>{14231a04-2f95-493b-8459-4ef150504b29}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\srd-api">
+      <UniqueIdentifier>{06fedb69-e569-453b-872e-0484a2e7601d}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\srd-openxr">
+      <UniqueIdentifier>{7501a4a3-36c0-40d5-932d-0366c74f5f06}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\xr-runtime">
+      <UniqueIdentifier>{6604196d-b1a3-4727-846a-21624163b3b0}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="framework.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="targetver.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Resource.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DisplacementXRDX.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\DX.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\OpenXR.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SRD.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Win.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\XRDX.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="DisplacementXRDX.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\common\src\registry_utility.cpp">
+      <Filter>Source Files\common</Filter>
+    </ClCompile>
+    <ClCompile Include="..\common\src\string_utility.cpp">
+      <Filter>Source Files\common</Filter>
+    </ClCompile>
+    <ClCompile Include="..\srd-api\src\misc_util_wrapper.cpp">
+      <Filter>Source Files\srd-api</Filter>
+    </ClCompile>
+    <ClCompile Include="..\srd-api\src\xr_basic_api_wrapper.cpp">
+      <Filter>Source Files\srd-api</Filter>
+    </ClCompile>
+    <ClCompile Include="..\srd-openxr\src\srd_openxr_api_wrapper.cc">
+      <Filter>Source Files\srd-openxr</Filter>
+    </ClCompile>
+    <ClCompile Include="..\srd-openxr\src\srd_openxr_library_loader.cpp">
+      <Filter>Source Files\srd-openxr</Filter>
+    </ClCompile>
+    <ClCompile Include="..\xr-runtime\src\load_library_utility.cc">
+      <Filter>Source Files\xr-runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="..\xr-runtime\src\xr_api_wrapper.cc">
+      <Filter>Source Files\xr-runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="..\xr-runtime\src\xr_api_wrapper_utility.cpp">
+      <Filter>Source Files\xr-runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="..\DX.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\OpenXR.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SRD.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="DisplacementXRDX.rc">
+      <Filter>Resource Files</Filter>
+    </ResourceCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="small.ico">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="DisplacementXRDX.ico">
+      <Filter>Resource Files</Filter>
+    </Image>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="packages.config" />
+  </ItemGroup>
+  <ItemGroup>
+    <FxCompile Include="DisplacementXRDX.vs.hlsl">
+      <Filter>Shader Files</Filter>
+    </FxCompile>
+    <FxCompile Include="DisplacementXRDX.ps.hlsl">
+      <Filter>Shader Files</Filter>
+    </FxCompile>
+    <FxCompile Include="DisplacementXRDX.hs.hlsl">
+      <Filter>Shader Files</Filter>
+    </FxCompile>
+    <FxCompile Include="DisplacementXRDX.ds.hlsl">
+      <Filter>Shader Files</Filter>
+    </FxCompile>
+  </ItemGroup>
+</Project>

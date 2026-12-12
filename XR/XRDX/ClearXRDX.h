@@ -5,7 +5,7 @@
 #endif
 #include "..\OpenXR.h"
 #include "..\SRD.h"
-#include "XRDX.h"
+#include "..\XRDX.h"
 
 class ClearXRDX : public XRDX
 {
