@@ -43,7 +43,7 @@ OUT main(const TESS_FACTOR tess, const float2 uv : SV_DomainLocation, const Outp
     const float HeightScale = 0.2f;
     const float Height = HeightScale * DisplacementMap.SampleLevel(Sampler, Out.Texcoord, 0).r;
 
-    float4 Pos = float4(2.0f * uv - 1.0f, Height, 1.0f);
+    const float4 Pos = float4(uv - 0.5f, Height, 1.0f);
     Out.Position = mul(ViewProj[Out.ViewportIndex], mul(World, Pos));
     
     //Out.Normal = float3(0.0f, 1.0f, 0.0f);

@@ -9,12 +9,135 @@
 #include "..\SRD.h"
 #include "..\XRDX.h"
 
+// テッセレーション (ハルシェーダ、ドメインシェーダ) を使用しない
+#define NO_TESS
+
 class DisplacementXRDX : public XRDX
 {
 private:
 	using Super = XRDX;
 
 public:
+#ifdef NO_TESS
+	virtual void CreateDxGeometry() override {
+		constexpr UINT32 M = 64;
+		constexpr UINT32 N = 64;
+
+		// 頂点バッファ
+		struct Vertex {
+			DirectX::XMFLOAT3 Pos;
+			DirectX::XMFLOAT2 UV;
+		};
+		std::vector<Vertex> Vertices;
+		Vertices.reserve((M + 1) * (N + 1));
+		for (UINT32 y = 0; y <= N; ++y) {
+			const float v = static_cast<float>(y) / N;
+			for (UINT32 x = 0; x <= M; ++x) {
+				const float u = static_cast<float>(x) / M;
+				Vertices.emplace_back(Vertex{ { -0.5f + u, 0.5f - v, 0.0f }, { u, v } });
+			}
+		}
+		const auto VertexBufferSize = static_cast<const UINT>(std::size(Vertices) * sizeof(Vertices[0]));
+		auto& VB = DxVertexBuffers.emplace_back();
+		DX::CreateDxDefaultResource(VB.first.put(), VertexBufferSize);
+		VB.second = D3D12_VERTEX_BUFFER_VIEW({ .BufferLocation = VB.first->GetGPUVirtualAddress(), .SizeInBytes = VertexBufferSize, .StrideInBytes = sizeof(Vertices[0]) });
+
+		winrt::com_ptr<ID3D12Resource> UploadVertex;
+		DX::CreateDxUploadResource(UploadVertex.put(), VertexBufferSize, std::data(Vertices));
+
+		// インデックスバッファ
+		std::vector<UINT32> Indices;
+		Indices.reserve(M * N * 6);
+		for (UINT32 y = 0; y < N; ++y) {
+			for (UINT32 x = 0; x < M; ++x) {
+				const auto TL = y * (M + 1) + x;
+				const auto TR = TL + 1;
+				const auto BL = TL + M + 1;
+				const auto BR = BL + 1;
+				Indices.insert(Indices.end(), { TL, BL, TR, TR, BL, BR });
+			}
+		}
+		const auto IndexBufferSize = static_cast<const UINT>(std::size(Indices) * sizeof(Indices[0]));
+		auto& IB = DxIndexBuffers.emplace_back();
+		DX::CreateDxDefaultResource(IB.first.put(), IndexBufferSize);
+		IB.second = D3D12_INDEX_BUFFER_VIEW({ .BufferLocation = IB.first->GetGPUVirtualAddress(), .SizeInBytes = IndexBufferSize, .Format = DXGI_FORMAT_R32_UINT });
+
+		winrt::com_ptr<ID3D12Resource> UploadIndex;
+		DX::CreateDxUploadResource(UploadIndex.put(), IndexBufferSize, std::data(Indices));
+
+		// インダイレクトバッファ
+		const D3D12_DRAW_INDEXED_ARGUMENTS DIA = {
+			.IndexCountPerInstance = static_cast<const UINT32>(std::size(Indices)),
+			.InstanceCount = 2, // 左右分描画するので、インスタンス数は 2 とする
+			.StartIndexLocation = 0,
+			.BaseVertexLocation = 0,
+			.StartInstanceLocation = 0
+		};
+		auto& ID = DxIndirectBuffers.emplace_back();
+		DX::CreateDxDefaultResource(ID.first.put(), static_cast<const UINT>(sizeof(DIA)));
+		constexpr std::array IADs = { D3D12_INDIRECT_ARGUMENT_DESC({ .Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED }), };
+		const D3D12_COMMAND_SIGNATURE_DESC CSD = {
+			.ByteStride = static_cast<const UINT>(sizeof(DIA)),
+			.NumArgumentDescs = static_cast<const UINT>(std::size(IADs)), .pArgumentDescs = std::data(IADs),
+			.NodeMask = 0
+		};
+		auto& CS = ID.second;
+		DX_VERIFY(DxDevice->CreateCommandSignature(&CSD, nullptr, __uuidof(CS), CS.put_void()));
+
+		winrt::com_ptr<ID3D12Resource> UploadIndirect;
+		DX::CreateDxUploadResource(UploadIndirect.put(), static_cast<const UINT>(sizeof(DIA)), &DIA);
+
+		// コピーコマンドを発行
+		{
+			const auto CA = DxCommandAllocators[0].get();
+			const auto CL = DxCommandLists[0].get();
+			DX_VERIFY(CL->Reset(CA, nullptr)); {
+				auto& ResVertex = DxVertexBuffers[0].first;
+				CL->CopyBufferRegion(ResVertex.get(), 0, UploadVertex.get(), 0, VertexBufferSize);
+
+				auto& ResIndex = DxIndexBuffers[0].first;
+				CL->CopyBufferRegion(ResIndex.get(), 0, UploadIndex.get(), 0, IndexBufferSize);
+
+				auto& ResIndirect = DxIndirectBuffers[0].first;
+				CL->CopyBufferRegion(ResIndirect.get(), 0, UploadIndirect.get(), 0, static_cast<const UINT64>(sizeof(DIA)));
+
+				const std::array RBs = {
+					D3D12_RESOURCE_BARRIER({
+						.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+						.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE,
+						.Transition = D3D12_RESOURCE_TRANSITION_BARRIER({
+							.pResource = ResVertex.get(),
+							.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+							.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST, .StateAfter = D3D12_RESOURCE_STATE_GENERIC_READ
+						})
+					}),
+					D3D12_RESOURCE_BARRIER({
+						.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+						.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE,
+						.Transition = D3D12_RESOURCE_TRANSITION_BARRIER({
+							.pResource = ResIndex.get(),
+							.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+							.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST, .StateAfter = D3D12_RESOURCE_STATE_GENERIC_READ
+						})
+					}),
+					D3D12_RESOURCE_BARRIER({
+						.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+						.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE,
+						.Transition = D3D12_RESOURCE_TRANSITION_BARRIER({
+							.pResource = ResIndirect.get(),
+							.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+							.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST, .StateAfter = D3D12_RESOURCE_STATE_GENERIC_READ
+						})
+					}),
+				};
+				CL->ResourceBarrier(static_cast<UINT>(std::size(RBs)), std::data(RBs));
+			} DX_VERIFY(CL->Close());
+			SubmitDxCommand(0);
+			WaitForDxFence(DxCommandQueue.get(), DxFence.get());
+		}
+	}
+#endif
+
 	virtual void CreateDxTexture() override {
 		const auto BasePath = std::filesystem::path("..") / "DDS";
 		DirectX::ResourceUploadBatch UploadDisplacement(DxDevice.get());
@@ -39,7 +162,11 @@ public:
 			.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER,
 			.BorderColor = D3D12_STATIC_BORDER_COLOR_OPAQUE_WHITE,
 			.MinLOD = 0.0f, .MaxLOD = 1.0f,
+#ifdef NO_TESS
+			.ShaderRegister = 0, .RegisterSpace = 0, .ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX,
+#else
 			.ShaderRegister = 0, .RegisterSpace = 0, .ShaderVisibility = D3D12_SHADER_VISIBILITY_DOMAIN,
+#endif
 			.Flags = D3D12_SAMPLER_FLAG_NONE
 			}));
 		DxStaticSamplerDescs.emplace_back(D3D12_STATIC_SAMPLER_DESC1({
@@ -100,19 +227,31 @@ public:
 			D3D12_ROOT_PARAMETER1({
 				.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
 				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(PerFrame_CBVs), .pDescriptorRanges = std::data(PerFrame_CBVs) }),
+#ifdef NO_TESS
+				.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX
+#else
 				.ShaderVisibility = D3D12_SHADER_VISIBILITY_DOMAIN
+#endif
 			}),
 			// オブジェクト毎 Cbv b1 (World)
 			D3D12_ROOT_PARAMETER1({
 				.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
 				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(PerObject_CBVs), .pDescriptorRanges = std::data(PerObject_CBVs) }),
+#ifdef NO_TESS
+				.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX
+#else
 				.ShaderVisibility = D3D12_SHADER_VISIBILITY_DOMAIN
+#endif
 			}),
 			// ディスプレースメント Srv t0
 			D3D12_ROOT_PARAMETER1({
 				.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
 				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(Displacement_SRVs), .pDescriptorRanges = std::data(Displacement_SRVs) }),
+#ifdef NO_TESS
+				.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX
+#else
 				.ShaderVisibility = D3D12_SHADER_VISIBILITY_DOMAIN
+#endif
 			}),
 			// カラー Srv t1
 			D3D12_ROOT_PARAMETER1({
@@ -129,10 +268,14 @@ public:
 		const D3D12_ROOT_SIGNATURE_DESC2 RSD = {
 			.NumParameters = static_cast<const UINT>(std::size(RPs)), .pParameters = std::data(RPs),
 			.NumStaticSamplers = static_cast<const UINT>(std::size(SSDs)), .pStaticSamplers = std::data(SSDs),
-			.Flags = //D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |
+			.Flags =
+#ifdef NO_TESS
+			D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |
+			D3D12_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS |
+#else
 			D3D12_ROOT_SIGNATURE_FLAG_DENY_VERTEX_SHADER_ROOT_ACCESS |
+#endif
 			D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS |
-			//D3D12_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS |
 			D3D12_ROOT_SIGNATURE_FLAG_DENY_GEOMETRY_SHADER_ROOT_ACCESS |
 			//D3D12_ROOT_SIGNATURE_FLAG_DENY_PIXEL_SHADER_ROOT_ACCESS |
 			D3D12_ROOT_SIGNATURE_FLAG_DENY_AMPLIFICATION_SHADER_ROOT_ACCESS |
@@ -157,6 +300,14 @@ public:
 
 		// シェーダー
 		std::vector<winrt::com_ptr<ID3DBlob>> Blobs;
+#ifdef NO_TESS
+		DX_VERIFY(D3DReadFileToBlob(std::data((std::filesystem::path(".") / "Displacement_NO_TESS_XRDX.vs.cso").wstring()), Blobs.emplace_back().put()));
+		DX_VERIFY(D3DReadFileToBlob(std::data((std::filesystem::path(".") / "DisplacementXRDX.ps.cso").wstring()), Blobs.emplace_back().put()));
+		const std::array SBCs = {
+			D3D12_SHADER_BYTECODE({ .pShaderBytecode = Blobs[0]->GetBufferPointer(), .BytecodeLength = Blobs[0]->GetBufferSize() }),
+			D3D12_SHADER_BYTECODE({ .pShaderBytecode = Blobs[1]->GetBufferPointer(), .BytecodeLength = Blobs[1]->GetBufferSize() }),
+		};
+#else
 		DX_VERIFY(D3DReadFileToBlob(std::data((std::filesystem::path(".") / "DisplacementXRDX.vs.cso").wstring()), Blobs.emplace_back().put()));
 		DX_VERIFY(D3DReadFileToBlob(std::data((std::filesystem::path(".") / "DisplacementXRDX.hs.cso").wstring()), Blobs.emplace_back().put()));
 		DX_VERIFY(D3DReadFileToBlob(std::data((std::filesystem::path(".") / "DisplacementXRDX.ds.cso").wstring()), Blobs.emplace_back().put()));
@@ -166,7 +317,8 @@ public:
 			D3D12_SHADER_BYTECODE({ .pShaderBytecode = Blobs[1]->GetBufferPointer(), .BytecodeLength = Blobs[1]->GetBufferSize() }),
 			D3D12_SHADER_BYTECODE({ .pShaderBytecode = Blobs[2]->GetBufferPointer(), .BytecodeLength = Blobs[2]->GetBufferSize() }),
 			D3D12_SHADER_BYTECODE({ .pShaderBytecode = Blobs[3]->GetBufferPointer(), .BytecodeLength = Blobs[3]->GetBufferSize() }),
-		};
+		}; 
+#endif
 		constexpr D3D12_SHADER_BYTECODE NullSBC = { .pShaderBytecode = nullptr, .BytecodeLength = 0 };
 
 		// レンダーターゲットのブレンド
@@ -205,7 +357,14 @@ public:
 		};
 
 		// インプットエレメント
+#ifdef NO_TESS
+		const std::array IEDs = {
+			D3D12_INPUT_ELEMENT_DESC({ .SemanticName = "POSITION", .SemanticIndex = 0, .Format = DXGI_FORMAT_R32G32B32_FLOAT, .InputSlot = 0, .AlignedByteOffset = D3D12_APPEND_ALIGNED_ELEMENT, .InputSlotClass = D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, .InstanceDataStepRate = 0 }),
+			D3D12_INPUT_ELEMENT_DESC({ .SemanticName = "TEXCOORD", .SemanticIndex = 0, .Format = DXGI_FORMAT_R32G32_FLOAT, .InputSlot = 0, .AlignedByteOffset = D3D12_APPEND_ALIGNED_ELEMENT, .InputSlotClass = D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, .InstanceDataStepRate = 0 }),
+		};
+#else
 		const std::array<D3D12_INPUT_ELEMENT_DESC, 0> IEDs = {};
+#endif
 
 		// レンダーターゲットフォーマット
 		const std::array RTVFormats = { static_cast<const DXGI_FORMAT>(XrSwapchainFormat) };
@@ -215,7 +374,11 @@ public:
 
 		D3D12_GRAPHICS_PIPELINE_STATE_DESC GPSD = {
 			.pRootSignature = RS,
+#ifdef NO_TESS
+			.VS = SBCs[0], .PS = SBCs[1], .DS = NullSBC, .HS = NullSBC, .GS = NullSBC,
+#else
 			.VS = SBCs[0], .PS = SBCs[3], .DS = SBCs[2], .HS = SBCs[1], .GS = NullSBC,
+#endif
 			.StreamOutput = D3D12_STREAM_OUTPUT_DESC({
 				.pSODeclaration = nullptr, .NumEntries = 0,
 				.pBufferStrides = nullptr, .NumStrides = 0,
@@ -231,7 +394,11 @@ public:
 			.DepthStencilState = DSD,
 			.InputLayout = D3D12_INPUT_LAYOUT_DESC({ .pInputElementDescs = std::data(IEDs), .NumElements = static_cast<const UINT>(std::size(IEDs)) }),
 			.IBStripCutValue = D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_DISABLED,
+#ifdef NO_TESS
+			.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
+#else
 			.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_PATCH,
+#endif
 			.NumRenderTargets = static_cast<const UINT>(std::size(RTVFormats)), .RTVFormats = {},
 			.DSVFormat = DSVFormat,
 			.SampleDesc = DXGI_SAMPLE_DESC({ .Count = 1, .Quality = 0 }),
@@ -343,8 +510,15 @@ public:
 
 			// 描画コマンド発行
 			{
-				CL->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_1_CONTROL_POINT_PATCHLIST);
+#ifdef NO_TESS
+				const std::array VBViews = { DxVertexBuffers[0].second };
+				CL->IASetVertexBuffers(0, static_cast<const UINT>(std::size(VBViews)), std::data(VBViews));
+				CL->IASetIndexBuffer(&DxIndexBuffers[0].second);
 
+				CL->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+#else
+				CL->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_1_CONTROL_POINT_PATCHLIST);
+#endif
 				CL->ExecuteIndirect(DxIndirectBuffers[0].second.get(), 1, DxIndirectBuffers[0].first.get(), 0, nullptr, 0);
 			}
 		} DX_VERIFY(CL->Close());

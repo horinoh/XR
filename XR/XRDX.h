@@ -311,7 +311,7 @@ public:
 
 #if true
 				// とりあえず無難な表示
-				const auto View = DirectX::XMMatrixLookAtRH(DirectX::XMVectorSet(0, 0, 5, 0), DirectX::XMVectorZero(), DirectX::XMVectorSet(0, 1, 0, 0));
+				const auto View = DirectX::XMMatrixLookAtRH(DirectX::XMVectorSet(0, 0, 1, 0), DirectX::XMVectorZero(), DirectX::XMVectorSet(0, 1, 0, 0));
 				const auto Proj = DirectX::XMMatrixPerspectiveFovRH(DirectX::XMConvertToRadians(90.0f), 1.0f, 0.1f, 100.0f);
 				Mat[0] = DirectX::XMMatrixMultiply(View, Proj);
 				Mat[1] = DirectX::XMMatrixMultiply(View, Proj);

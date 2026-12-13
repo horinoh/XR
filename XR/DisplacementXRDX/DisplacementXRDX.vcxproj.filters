@@ -129,5 +129,8 @@
     <FxCompile Include="DisplacementXRDX.ds.hlsl">
       <Filter>Shader Files</Filter>
     </FxCompile>
+    <FxCompile Include="Displacement_NO_TESS_XRDX.vs.hlsl">
+      <Filter>Shader Files</Filter>
+    </FxCompile>
   </ItemGroup>
 </Project>
