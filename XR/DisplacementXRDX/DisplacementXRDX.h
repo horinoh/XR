@@ -37,7 +37,7 @@ public:
 				Vertices.emplace_back(Vertex{ { -0.5f + u, 0.5f - v, 0.0f }, { u, v } });
 			}
 		}
-		const auto VertexBufferSize = static_cast<const UINT>(std::size(Vertices) * sizeof(Vertices[0]));
+		const auto VertexBufferSize = static_cast<const UINT>(TotalSizeOf(Vertices));
 		auto& VB = DxVertexBuffers.emplace_back();
 		DX::CreateDxDefaultResource(VB.first.put(), VertexBufferSize);
 		VB.second = D3D12_VERTEX_BUFFER_VIEW({ .BufferLocation = VB.first->GetGPUVirtualAddress(), .SizeInBytes = VertexBufferSize, .StrideInBytes = sizeof(Vertices[0]) });
@@ -57,7 +57,7 @@ public:
 				Indices.insert(Indices.end(), { TL, BL, TR, TR, BL, BR });
 			}
 		}
-		const auto IndexBufferSize = static_cast<const UINT>(std::size(Indices) * sizeof(Indices[0]));
+		const auto IndexBufferSize = static_cast<const UINT>(TotalSizeOf(Indices));
 		auto& IB = DxIndexBuffers.emplace_back();
 		DX::CreateDxDefaultResource(IB.first.put(), IndexBufferSize);
 		IB.second = D3D12_INDEX_BUFFER_VIEW({ .BufferLocation = IB.first->GetGPUVirtualAddress(), .SizeInBytes = IndexBufferSize, .Format = DXGI_FORMAT_R32_UINT });
