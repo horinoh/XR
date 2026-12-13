@@ -26,8 +26,8 @@ public:
 		DX::CreateDxDefaultResource(VB.first.put(), static_cast<const UINT>(sizeof(Vertices)));
 		VB.second = D3D12_VERTEX_BUFFER_VIEW({ .BufferLocation = VB.first->GetGPUVirtualAddress(), .SizeInBytes = static_cast<const UINT>(sizeof(Vertices)), .StrideInBytes = sizeof(Vertices[0]) });
 
-		winrt::com_ptr<ID3D12Resource> UploadResVertex;
-		DX::CreateDxUploadResource(UploadResVertex.put(), static_cast<const UINT>(sizeof(Vertices)), std::data(Vertices));
+		winrt::com_ptr<ID3D12Resource> UploadVertex;
+		DX::CreateDxUploadResource(UploadVertex.put(), static_cast<const UINT>(sizeof(Vertices)), std::data(Vertices));
 
 		// インデックスバッファ
 		constexpr std::array Indices = { UINT32(0), UINT32(1), UINT32(2) };
@@ -35,8 +35,8 @@ public:
 		DX::CreateDxDefaultResource(IB.first.put(), static_cast<const UINT>(sizeof(Indices)));
 		IB.second = D3D12_INDEX_BUFFER_VIEW({ .BufferLocation = IB.first->GetGPUVirtualAddress(), .SizeInBytes = static_cast<const UINT>(sizeof(Indices)), .Format = DXGI_FORMAT_R32_UINT });
 
-		winrt::com_ptr<ID3D12Resource> UploadResIndex;
-		DX::CreateDxUploadResource(UploadResIndex.put(), static_cast<const UINT>(sizeof(Indices)), std::data(Indices));
+		winrt::com_ptr<ID3D12Resource> UploadIndex;
+		DX::CreateDxUploadResource(UploadIndex.put(), static_cast<const UINT>(sizeof(Indices)), std::data(Indices));
 
 		// インダイレクトバッファ
 		constexpr D3D12_DRAW_INDEXED_ARGUMENTS DIA = {
@@ -57,8 +57,8 @@ public:
 		auto& CS = ID.second;
 		DX_VERIFY(DxDevice->CreateCommandSignature(&CSD, nullptr, __uuidof(CS), CS.put_void()));
 
-		winrt::com_ptr<ID3D12Resource> UploadResIndirect;
-		DX::CreateDxUploadResource(UploadResIndirect.put(), static_cast<const UINT>(sizeof(DIA)), &DIA);
+		winrt::com_ptr<ID3D12Resource> UploadIndirect;
+		DX::CreateDxUploadResource(UploadIndirect.put(), static_cast<const UINT>(sizeof(DIA)), &DIA);
 
 		// コピーコマンドを発行
 		{
@@ -66,13 +66,13 @@ public:
 			const auto CL = DxCommandLists[0].get();
 			DX_VERIFY(CL->Reset(CA, nullptr)); {
 				auto& ResVertex = DxVertexBuffers[0].first;
-				CL->CopyBufferRegion(ResVertex.get(), 0, UploadResVertex.get(), 0, static_cast<const UINT64>(sizeof(Vertices)));
+				CL->CopyBufferRegion(ResVertex.get(), 0, UploadVertex.get(), 0, static_cast<const UINT64>(sizeof(Vertices)));
 
 				auto& ResIndex = DxIndexBuffers[0].first;
-				CL->CopyBufferRegion(ResIndex.get(), 0, UploadResIndex.get(), 0, static_cast<const UINT64>(sizeof(Indices)));
+				CL->CopyBufferRegion(ResIndex.get(), 0, UploadIndex.get(), 0, static_cast<const UINT64>(sizeof(Indices)));
 
 				auto& ResIndirect = DxIndirectBuffers[0].first;
-				CL->CopyBufferRegion(ResIndirect.get(), 0, UploadResIndirect.get(), 0, static_cast<const UINT64>(sizeof(DIA)));
+				CL->CopyBufferRegion(ResIndirect.get(), 0, UploadIndirect.get(), 0, static_cast<const UINT64>(sizeof(DIA)));
 
 				const std::array RBs = {
 					D3D12_RESOURCE_BARRIER({
@@ -283,18 +283,20 @@ public:
 
 			// CBV
 			{
-				auto& CbvHeap = DxCbvSrvUavHeaps[0];
+				auto& Heap = DxCbvSrvUavHeaps[0];
 
-				const std::array DHs = { CbvHeap.get() };
+				const std::array DHs = { Heap.get() };
 				CL->SetDescriptorHeaps(static_cast<const UINT>(std::size(DHs)), std::data(DHs));
 
-				auto CbvHandle = CbvHeap->GetGPUDescriptorHandleForHeapStart();
-				const auto CbvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+				auto Handle = Heap->GetGPUDescriptorHandleForHeapStart();
+				const auto IncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+				Handle.ptr += IncSize * i;
 				// フレーム毎 CBV b0 (ViewProj)
-				CL->SetGraphicsRootDescriptorTable(0, CbvHandle);
+				CL->SetGraphicsRootDescriptorTable(0, Handle);
+				Handle.ptr += IncSize;
 				// オブジェクト毎 CBV b1 (World)
-				CbvHandle.ptr += CbvIncSize;
-				CL->SetGraphicsRootDescriptorTable(1, CbvHandle);
+				CL->SetGraphicsRootDescriptorTable(1, Handle);
+				Handle.ptr += IncSize;
 
 				// ビューポート、シザー
 				CL->RSSetViewports(static_cast<const UINT>(std::size(DxViewports)), std::data(DxViewports));

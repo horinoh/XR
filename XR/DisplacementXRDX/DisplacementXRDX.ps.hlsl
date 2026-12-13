@@ -10,15 +10,15 @@ struct OUT
     float4 Color : SV_TARGET;
 };
 
-//Texture2D ColorMap : register(t1, space0);
-//SamplerState Sampler : register(s1, space0);
+Texture2D ColorMap : register(t1, space0);
+SamplerState Sampler : register(s1, space0);
 
 [earlydepthstencil]
 OUT main(const IN In)
 {
     OUT Out;
-    //Out.Color = ColorMap.Sample(Sampler, In.Texcoord);
-	Out.Color = float4(In.Texcoord, 0.0f, 1.0f);
+    Out.Color = ColorMap.Sample(Sampler, In.Texcoord);
+	//Out.Color = float4(In.Texcoord, 0.0f, 1.0f);
     return Out;
 }
 

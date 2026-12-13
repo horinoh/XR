@@ -158,22 +158,22 @@ public:
 		}
 	}
 	virtual void CreateDxDescriptorHeap_CbvSrvUav() {
-		// CSV デスクリプタヒープ
-		const D3D12_DESCRIPTOR_HEAP_DESC CbvDesc = {
+		// デスクリプタヒープ
+		const D3D12_DESCRIPTOR_HEAP_DESC Desc = {
 			.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
 			.NumDescriptors = static_cast<UINT>(std::size(DxConstantBuffers)),
 			.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
 			.NodeMask = 0
 		};
-		auto& CbvHeap = DxCbvSrvUavHeaps.emplace_back();
-		DX_VERIFY(DxDevice->CreateDescriptorHeap(&CbvDesc, __uuidof(CbvHeap), CbvHeap.put_void()));
+		auto& Heap = DxCbvSrvUavHeaps.emplace_back();
+		DX_VERIFY(DxDevice->CreateDescriptorHeap(&Desc, __uuidof(Heap), Heap.put_void()));
 
-		auto CbvHandle = CbvHeap->GetCPUDescriptorHandleForHeapStart();
+		auto Handle = Heap->GetCPUDescriptorHandleForHeapStart();
 		const auto CbvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 		for (const auto& i : DxConstantBuffers) {
 			const D3D12_CONSTANT_BUFFER_VIEW_DESC CBVD = { .BufferLocation = i->GetGPUVirtualAddress(), .SizeInBytes = static_cast<const UINT>(i->GetDesc().Width), };
-			DxDevice->CreateConstantBufferView(&CBVD, CbvHandle);
-			CbvHandle.ptr += CbvIncSize;
+			DxDevice->CreateConstantBufferView(&CBVD, Handle);
+			Handle.ptr += CbvIncSize;
 		}
 	}
 	virtual void CreateDxDescriptorHeap() override {
@@ -273,6 +273,7 @@ public:
 		CreateDxGeometry();
 
 		CreateDxConstantBuffer();
+		CreateDxTexture();
 
 		CreateDxRootSignature();
 
@@ -310,7 +311,7 @@ public:
 
 #if true
 				// とりあえず無難な表示
-				const auto View = DirectX::XMMatrixLookAtRH(DirectX::XMVectorSet(0, 0, 1, 0), DirectX::XMVectorZero(), DirectX::XMVectorSet(0, 1, 0, 0));
+				const auto View = DirectX::XMMatrixLookAtRH(DirectX::XMVectorSet(0, 0, 5, 0), DirectX::XMVectorZero(), DirectX::XMVectorSet(0, 1, 0, 0));
 				const auto Proj = DirectX::XMMatrixPerspectiveFovRH(DirectX::XMConvertToRadians(90.0f), 1.0f, 0.1f, 100.0f);
 				Mat[0] = DirectX::XMMatrixMultiply(View, Proj);
 				Mat[1] = DirectX::XMMatrixMultiply(View, Proj);

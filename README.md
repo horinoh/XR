@@ -17,3 +17,8 @@
 
 ## DX
 - プリプロセッサ XR_USE_GRAPHICS_API_D3D12 を定義
+### テクスチャ
+- ソリューション右クリック - Manage NuGetPackages for... - directxtk12_desktop_win10 をインストール
+
+# 素材
+- https://ambientcg.com/

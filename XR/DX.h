@@ -11,7 +11,9 @@
 #include <comdef.h>
 #include <d3dcompiler.h>
 
-//#include <SimpleMath.h>
+#include <DDSTextureLoader.h>
+#include <ResourceUploadBatch.h>
+#include <DirectXHelpers.h>
 
 #ifdef _DEBUG
 #define DX_VERIFY(_X) { const auto Res = (_X); if(FAILED(Res)) { _com_error ComError(Res); LOG(std::data(std::format(L" [ {} ] ", ComError.ErrorMessage()))); __debugbreak(); } }
@@ -47,6 +49,8 @@ public:
 	virtual void CreateDxViewport() {}
 
 	virtual void CreateDxConstantBuffer() {}
+	virtual void CreateDxTexture() {}
+
 	virtual void CreateDxRootSignature() {}
 	virtual void CreateDxPipelineState() {}
 
@@ -80,6 +84,8 @@ protected:
 	std::vector<D3D12_RECT> DxScissorRects;
 
 	std::vector<winrt::com_ptr<ID3D12Resource>> DxConstantBuffers;
+	std::vector<winrt::com_ptr<ID3D12Resource>> DxTextures;
+	std::vector<D3D12_STATIC_SAMPLER_DESC1> DxStaticSamplerDescs;
 
 	std::vector<winrt::com_ptr<ID3D12RootSignature>> DxRootSignatures;
 
