@@ -3,6 +3,7 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
+  <Project Path="CaptureXRDX/CaptureXRDX.vcxproj" Id="755ccee8-e6dc-450f-ac7d-5671b7689b16" />
   <Project Path="DisplacementXRDX/DisplacementXRDX.vcxproj" Id="963a8d17-b759-439b-b52a-1b5396b3273f" />
   <Project Path="TriangleXRDX/TriangleXRDX.vcxproj" Id="9eeb1403-6a5b-4353-a681-9687a8e2b5d6" />
   <Project Path="XR/XR.vcxproj" Id="f79f9b16-e114-4da7-8e63-3d31325e7f1a" />

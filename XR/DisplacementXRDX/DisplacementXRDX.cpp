@@ -150,7 +150,6 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
     case WM_CREATE:
     {
         Inst = new DisplacementXRDX();
-        //Inst = new XRDX();
         Inst->Init();
         constexpr UINT_PTR IDT_TIMER1 = 1000;
         SetTimer(hWnd, IDT_TIMER1, 1000 / 60, nullptr);

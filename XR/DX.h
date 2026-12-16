@@ -11,9 +11,11 @@
 #include <comdef.h>
 #include <d3dcompiler.h>
 
+#if __has_include(<DDSTextureLoader.h>)
 #include <DDSTextureLoader.h>
 #include <ResourceUploadBatch.h>
 #include <DirectXHelpers.h>
+#endif
 
 #ifdef _DEBUG
 #define DX_VERIFY(_X) { const auto Res = (_X); if(FAILED(Res)) { _com_error ComError(Res); LOG(std::data(std::format(L" [ {} ] ", ComError.ErrorMessage()))); __debugbreak(); } }

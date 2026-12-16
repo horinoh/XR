@@ -22,21 +22,23 @@ public:
 			DirectX::XMFLOAT3({ -0.5f, -0.5f, 0.0f }),
 			DirectX::XMFLOAT3({ 0.5f, -0.5f, 0.0f }),
 		};
+		const auto VertexBufferSize = static_cast<const UINT>(TotalSizeOf(Vertices));
 		auto& VB = DxVertexBuffers.emplace_back();
-		DX::CreateDxDefaultResource(VB.first.put(), static_cast<const UINT>(sizeof(Vertices)));
-		VB.second = D3D12_VERTEX_BUFFER_VIEW({ .BufferLocation = VB.first->GetGPUVirtualAddress(), .SizeInBytes = static_cast<const UINT>(sizeof(Vertices)), .StrideInBytes = sizeof(Vertices[0]) });
+		DX::CreateDxDefaultResource(VB.first.put(), VertexBufferSize);
+		VB.second = D3D12_VERTEX_BUFFER_VIEW({ .BufferLocation = VB.first->GetGPUVirtualAddress(), .SizeInBytes = VertexBufferSize, .StrideInBytes = sizeof(Vertices[0]) });
 
 		winrt::com_ptr<ID3D12Resource> UploadVertex;
-		DX::CreateDxUploadResource(UploadVertex.put(), static_cast<const UINT>(sizeof(Vertices)), std::data(Vertices));
+		DX::CreateDxUploadResource(UploadVertex.put(), VertexBufferSize, std::data(Vertices));
 
 		// インデックスバッファ
 		constexpr std::array Indices = { UINT32(0), UINT32(1), UINT32(2) };
+		const auto IndexBufferSize = static_cast<const UINT>(TotalSizeOf(Indices));
 		auto& IB = DxIndexBuffers.emplace_back();
-		DX::CreateDxDefaultResource(IB.first.put(), static_cast<const UINT>(sizeof(Indices)));
-		IB.second = D3D12_INDEX_BUFFER_VIEW({ .BufferLocation = IB.first->GetGPUVirtualAddress(), .SizeInBytes = static_cast<const UINT>(sizeof(Indices)), .Format = DXGI_FORMAT_R32_UINT });
+		DX::CreateDxDefaultResource(IB.first.put(), IndexBufferSize);
+		IB.second = D3D12_INDEX_BUFFER_VIEW({ .BufferLocation = IB.first->GetGPUVirtualAddress(), .SizeInBytes = IndexBufferSize, .Format = DXGI_FORMAT_R32_UINT });
 
 		winrt::com_ptr<ID3D12Resource> UploadIndex;
-		DX::CreateDxUploadResource(UploadIndex.put(), static_cast<const UINT>(sizeof(Indices)), std::data(Indices));
+		DX::CreateDxUploadResource(UploadIndex.put(), IndexBufferSize, std::data(Indices));
 
 		// インダイレクトバッファ
 		constexpr D3D12_DRAW_INDEXED_ARGUMENTS DIA = {

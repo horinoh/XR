@@ -11,11 +11,13 @@
 #include <vulkan/vulkan.h>
 #endif
 
+#if __has_include(<openxr/openxr.h>)
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform_defines.h>
 #include <openxr/openxr_platform.h>
 #include <openxr/openxr_reflection.h>
 //#include <openxr/xr_linear.h>
+#endif
 
 #ifdef _DEBUG
 #define XR_VERIFY(_X) { const auto Res = (_X); if(!XR_SUCCEEDED(Res)) { char Buf[XR_MAX_RESULT_STRING_SIZE]; xrResultToString(XrInstance, Res, Buf); LOGA(std::data(std::format(" [ {} ] ", Buf))); __debugbreak(); } }

@@ -47,14 +47,16 @@ public:
 
 		// インデックスバッファ
 		std::vector<UINT32> Indices;
-		Indices.reserve(M * N * 6);
+		Indices.reserve(N * (2 * (M + 1)) + (N - 1) * 2);
 		for (UINT32 y = 0; y < N; ++y) {
-			for (UINT32 x = 0; x < M; ++x) {
+			if (y > 0) {
+				const auto First = y * (M + 1);
+				Indices.insert(Indices.end(), { Indices.back(), First });
+			}
+			for (UINT32 x = 0; x <= M; ++x) {
 				const auto TL = y * (M + 1) + x;
-				const auto TR = TL + 1;
 				const auto BL = TL + M + 1;
-				const auto BR = BL + 1;
-				Indices.insert(Indices.end(), { TL, BL, TR, TR, BL, BR });
+				Indices.insert(Indices.end(), { TL, BL });
 			}
 		}
 		const auto IndexBufferSize = static_cast<const UINT>(TotalSizeOf(Indices));
@@ -515,7 +517,7 @@ public:
 				CL->IASetVertexBuffers(0, static_cast<const UINT>(std::size(VBViews)), std::data(VBViews));
 				CL->IASetIndexBuffer(&DxIndexBuffers[0].second);
 
-				CL->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+				CL->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
 #else
 				CL->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_1_CONTROL_POINT_PATCHLIST);
 #endif

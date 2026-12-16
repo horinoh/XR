@@ -35,10 +35,9 @@ public:
 	virtual void Init() {
 		OpenXR::CreateXrInstance();
 
+#if defined(XR_USE_GRAPHICS_API_D3D12)
 		DX::CreateDxDevice();
 		DX::CreateDxCommandQueue();
-
-#if defined(XR_USE_GRAPHICS_API_D3D12)
 		OpenXR::CreateSession(DX::DxDevice.get(), DX::DxCommandQueue.get());
 #elif defined(XR_USE_GRAPHICS_API_VULKAN)
 		OpenXR::CreateSession(VkInstance Instance, VkPhysicalDevice PhysicalDevice, VkDevice Device, uint32_t QueueFamilyIndex, uint32_t QueueIndex);

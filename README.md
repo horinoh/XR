@@ -15,9 +15,10 @@
     - それぞれのフォルダ内の include/ を プロパティ - C++ - 追加のインクルードディレクトリへ指定する
     - それぞれのフォルダ内の src/*.cpp を Sources/ へドラッグアンドドロップして追加
 
-## DX
+### DX
 - プリプロセッサ XR_USE_GRAPHICS_API_D3D12 を定義
-### テクスチャ
+
+## テクスチャ
 - ソリューション右クリック - Manage NuGetPackages for... - directxtk12_desktop_win10 をインストール
 
 # 素材
