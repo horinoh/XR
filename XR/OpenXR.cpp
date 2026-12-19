@@ -170,7 +170,7 @@ void OpenXR::CreateXrViews()
 	XR_VERIFY(xrEnumerateViewConfigurations(XrInstance, XrSystemId, ConfigCount, &ConfigCount, std::data(ConfigurationTypes)));
 	LOGA("[xrEnumerateViewConfigurations]\n");
 	for (const auto& i : ConfigurationTypes) {
-		LOGA(std::data(std::format("\t{}\n", GetXrViewConfigurationTypeName(i))));
+		LOGA(std::data(std::format("\t{}\n", ToString(i))));
 	}
 
 	// ビュー構成に含まれるビューの情報
@@ -360,14 +360,22 @@ void OpenXR::BeginXrSession()
 	XR_VERIFY(xrBeginSession(XrSession, &SBI));
 	LOGA("[xrBeginSession]\n");
 }
-void OpenXR::EndXrSession() 
+void OpenXR::EndXrSession()
 {
+	// セッションの終了リクエスト
+	XR_VERIFY(xrRequestExitSession(XrSession));
+	// XR_SESSION_STATE_STOPPING になるのを待つ
+	WaitXrSessionState(XR_SESSION_STATE_STOPPING);
+	LOGA("[xrRequestExitSession]\n");
+
 	// セッションの終了
 	XR_VERIFY(xrEndSession(XrSession));
+	// XR_SESSION_STATE_EXITING になるのを待つ
+	WaitXrSessionState(XR_SESSION_STATE_EXITING);
 	LOGA("[xrEndSession]\n");
 }
 
-void OpenXR::PollXREvent() 
+void OpenXR::PollXrEvent()
 {
 	// イベントがあれば消化する
 	XrEventDataBuffer EDB = { .type = XR_TYPE_EVENT_DATA_BUFFER, .next = XR_NULL_HANDLE };
@@ -375,31 +383,21 @@ void OpenXR::PollXREvent()
 		char Buf[XR_MAX_STRUCTURE_NAME_SIZE];
 		xrStructureTypeToString(XrInstance, EDB.type, Buf);
 		LOGA(std::data(std::format("[xrPollEvent] {}\n", Buf)));
-
 		switch (EDB.type) {
-		case XR_TYPE_EVENT_DATA_EVENTS_LOST:
-			break;
-		case XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING:
-			return;
-		case XR_TYPE_EVENT_DATA_INTERACTION_PROFILE_CHANGED:
-			break;
 		case XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED:
-		{
-			auto EDSSC = reinterpret_cast<XrEventDataSessionStateChanged*>(&EDB);
-			if (EDSSC->state == XR_SESSION_STATE_STOPPING) {
+			XrSessionState = reinterpret_cast<XrEventDataSessionStateChanged*>(&EDB)->state;
+			LOGA(std::data(std::format("\t{}\n", ToString(XrSessionState))));
+			switch (XrSessionState) {
+			case XR_SESSION_STATE_STOPPING:
 				return;
 			}
-		}
-		break;
-		default:
 			break;
 		}
 	}
 }
+
 void  OpenXR::BeginXrFrame() 
 {
-	PollXREvent();
-
 	constexpr XrFrameWaitInfo FWI = { .type = XR_TYPE_FRAME_WAIT_INFO, .next = XR_NULL_HANDLE };
 	XR_VERIFY(xrWaitFrame(XrSession, &FWI, &XrFrameState));
 	//LOGA("[xrWaitFrame]\n");
@@ -449,11 +447,6 @@ void  OpenXR::EndXrFrame()
 
 void OpenXR::UpdateXr()
 {
-	//constexpr auto ViewSpaceScale = 15.0f;
-	//const auto ScalingMode = !std::empty(SRD::SrdPanelSpecs) && true;
-	//const auto ScaleFactor = ScalingMode ? SRD::SrdPanelSpecs[static_cast<std::size_t>(SRD::SrdPanelIndex)].width / SRD::SrdPanelSpecs[0].width : 1.0f;
-	//sony::openxr::extension::SetViewSpaceScale(XrSession, ViewSpaceScale / ScaleFactor);
-
 	OpenXR::BeginXrFrame();
 	{
 		const auto HasDepth = !std::empty(XrDepthSwapchains);
@@ -519,11 +512,16 @@ void OpenXR::DestroyXr()
 
 	if (XrSession != XR_NULL_HANDLE) {
 		XR_VERIFY(xrDestroySession(XrSession));
+		XrSession = XR_NULL_HANDLE;
 		LOGA("[xrDestroySession]\n");
 	}
 
 	if (XrInstance != XR_NULL_HANDLE) {
 		XR_VERIFY(xrDestroyInstance(XrInstance));
+		XrInstance = XR_NULL_HANDLE;
 		LOGA("[xrDestroyInstance]\n");
 	}
+
+	XrReferenceSpace = XR_NULL_HANDLE;
+	XrSessionState = XR_SESSION_STATE_UNKNOWN;
 }

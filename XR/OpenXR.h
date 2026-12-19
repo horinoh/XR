@@ -25,18 +25,19 @@
 #define XR_VERIFY(_X) (_X)
 #endif
 
+#define MAKE_CASE(Name, Val) case Name: return #Name;
+#define MAKE_TO_STRING(EnumType) inline const char* ToString(EnumType Type) {\
+	switch (Type) {\
+		XR_LIST_ENUM_ ## EnumType(MAKE_CASE)\
+		default: return "Unknown" #EnumType;\
+	}\
+}
+MAKE_TO_STRING(XrViewConfigurationType)
+MAKE_TO_STRING(XrSessionState)
+
 class OpenXR
 {
 public:	
-	static const char* GetXrViewConfigurationTypeName(XrViewConfigurationType Type) {
-		switch (Type) {
-#define MAKE_CASE(Name, Val) case Name: return #Name;
-			XR_LIST_ENUM_XrViewConfigurationType(MAKE_CASE)
-#undef MAKE_CASE
-		default: return "UNKNOWN";
-		}
-	}
-
 	virtual void CreateXrInstance();
 
 #if defined(XR_USE_GRAPHICS_API_D3D12)
@@ -64,11 +65,39 @@ public:
 	virtual void BeginXrSession();
 	virtual void EndXrSession();
 
-	virtual void PollXREvent();
+	virtual void PollXrEvent();
+	virtual void WaitXrSessionState(XrSessionState State) {
+		XrEventDataBuffer EDB = { .type = XR_TYPE_EVENT_DATA_BUFFER, .next = XR_NULL_HANDLE };
+		while (true) {
+			while (XR_SUCCESS == xrPollEvent(XrInstance, &EDB)) {
+				char Buf[XR_MAX_STRUCTURE_NAME_SIZE];
+				xrStructureTypeToString(XrInstance, EDB.type, Buf);
+				LOGA(std::data(std::format("[xrPollEvent] {}\n", Buf)));
+				switch (EDB.type) {
+				case XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED:
+					if (State == reinterpret_cast<XrEventDataSessionStateChanged*>(&EDB)->state) {
+						return;
+					}
+					break;
+				}
+			}
+		}
+	}
+
 	virtual void BeginXrFrame();
 	virtual void EndXrFrame();
 
 	virtual void DrawXr(const uint32_t Index) {}
+	virtual bool IsXrSessionRunning() {
+		switch (XrSessionState) {
+		//case XR_SESSION_STATE_READY:
+		case XR_SESSION_STATE_SYNCHRONIZED:
+		case XR_SESSION_STATE_VISIBLE:
+		case XR_SESSION_STATE_FOCUSED:
+			return true;
+		}
+		return false;
+	}
 	virtual void UpdateXr();
 
 	virtual void DestroyXr();
@@ -80,6 +109,7 @@ protected:
 	XrSystemId XrSystemId;
 
 	XrSession XrSession = XR_NULL_HANDLE;
+	XrSessionState XrSessionState = XR_SESSION_STATE_UNKNOWN;
 
 	XrSpace XrReferenceSpace = XR_NULL_HANDLE;
 

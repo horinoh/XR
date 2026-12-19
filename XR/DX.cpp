@@ -98,6 +98,66 @@ void DX::WaitForDxFence(ID3D12CommandQueue* CQ, ID3D12Fence* Fence)
 void DX::SubmitDxCommand(const UINT i)
 {
 	const std::array CLs = { static_cast<ID3D12CommandList*>(DxCommandLists[i].get()) };
-	DxCommandQueue->ExecuteCommandLists(static_cast<UINT>(std::size(CLs)), std::data(CLs));
+	DxCommandQueue->ExecuteCommandLists(static_cast<const UINT>(std::size(CLs)), std::data(CLs));
 }
+void DX::DestroyDx()
+{
+	for (auto& i : DxCbvSrvUavHeaps) {
+		i = nullptr;
+	}
+	DxCbvSrvUavHeaps.clear();
+	for (auto& i : DxDsvHeaps) {
+		i = nullptr;
+	}
+	DxDsvHeaps.clear();
+	for (auto& i : DxRtvHeaps) {
+		i = nullptr;
+	}
+	DxRtvHeaps.clear();
+	for (auto& i : DxPipelineStates) {
+		i = nullptr;
+	}
+	DxPipelineStates.clear();
+	for (auto& i : DxRootSignatures) {
+		i = nullptr;
+	}
+	DxRootSignatures.clear();
+	DxStaticSamplerDescs.clear();
+	for (auto& i : DxTextures) {
+		i = nullptr;
+	}
+	DxTextures.clear();
+	for (auto& i : DxConstantBuffers) {
+		i = nullptr;
+	}
+	DxConstantBuffers.clear();
+	DxScissorRects.clear();
+	DxViewports.clear();
+	for (auto& i : DxIndirectBuffers) {
+		i.first = nullptr;
+	}
+	DxIndirectBuffers.clear();
+	for (auto& i : DxIndexBuffers) {
+		i.first = nullptr;
+	}
+	DxIndexBuffers.clear();
+	for (auto& i : DxVertexBuffers) {
+		i.first = nullptr;
+	}
+	DxVertexBuffers.clear();
+	for (auto& i : DxCommandLists) {
+		i = nullptr;
+	}
+	DxCommandLists.clear();
+	for (auto& i : DxCommandAllocators) {
+		i = nullptr;
+	}
+	DxCommandAllocators.clear();
+	DxFence = nullptr;
+	DxCommandQueue = nullptr;
+	DxDevice = nullptr;
+	DxAdapter = nullptr;
+	DxFactory = nullptr;
+}
+
 #endif

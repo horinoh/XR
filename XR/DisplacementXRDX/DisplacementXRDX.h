@@ -426,16 +426,16 @@ public:
 		auto& Heap = DxCbvSrvUavHeaps.emplace_back();
 		DX_VERIFY(DxDevice->CreateDescriptorHeap(&Desc, __uuidof(Heap), Heap.put_void()));
 
-		auto Handle = Heap->GetCPUDescriptorHandleForHeapStart();
+		auto CpuHandle = Heap->GetCPUDescriptorHandleForHeapStart();
 		const auto IncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 		for (const auto& i : DxConstantBuffers) {
 			const D3D12_CONSTANT_BUFFER_VIEW_DESC CBVD = { .BufferLocation = i->GetGPUVirtualAddress(), .SizeInBytes = static_cast<const UINT>(i->GetDesc().Width), };
-			DxDevice->CreateConstantBufferView(&CBVD, Handle);
-			Handle.ptr += IncSize;
+			DxDevice->CreateConstantBufferView(&CBVD, CpuHandle);
+			CpuHandle.ptr += IncSize;
 		}
 		for (const auto& i : DxTextures) {
-			DirectX::CreateShaderResourceView(DxDevice.get(), i.get(), Handle);
-			Handle.ptr += IncSize;
+			DirectX::CreateShaderResourceView(DxDevice.get(), i.get(), CpuHandle);
+			CpuHandle.ptr += IncSize;
 		}
 	}
 
@@ -456,24 +456,26 @@ public:
 				const std::array DHs = { Heap.get() };
 				CL->SetDescriptorHeaps(static_cast<const UINT>(std::size(DHs)), std::data(DHs));
 
-				auto Handle = Heap->GetGPUDescriptorHandleForHeapStart();
+				// CBV b0, b1
+				auto GpuHandle = Heap->GetGPUDescriptorHandleForHeapStart();
 				const auto IncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-				Handle.ptr += IncSize * i;
+				GpuHandle.ptr += IncSize * i;
 				// フレーム毎 CBV b0 (ViewProj)
-				CL->SetGraphicsRootDescriptorTable(0, Handle);
-				Handle.ptr += IncSize;
+				CL->SetGraphicsRootDescriptorTable(0, GpuHandle);
+				GpuHandle.ptr += IncSize;
 				// オブジェクト毎 CBV b1 (World)
-				CL->SetGraphicsRootDescriptorTable(1, Handle);
-				Handle.ptr += IncSize;
+				CL->SetGraphicsRootDescriptorTable(1, GpuHandle);
+				GpuHandle.ptr += IncSize;
 
-				Handle = Heap->GetGPUDescriptorHandleForHeapStart();
-				Handle.ptr += IncSize * std::size(DxConstantBuffers);
+				// SRV t0, t1
+				GpuHandle = Heap->GetGPUDescriptorHandleForHeapStart();
+				GpuHandle.ptr += IncSize * std::size(DxConstantBuffers);
 				// ディスプレースメント SRV t0
-				CL->SetGraphicsRootDescriptorTable(2, Handle);
-				Handle.ptr += IncSize;
+				CL->SetGraphicsRootDescriptorTable(2, GpuHandle);
+				GpuHandle.ptr += IncSize;
 				// カラー SRV t1
-				CL->SetGraphicsRootDescriptorTable(3, Handle);
-				Handle.ptr += IncSize;
+				CL->SetGraphicsRootDescriptorTable(3, GpuHandle);
+				GpuHandle.ptr += IncSize;
 
 				// ビューポート、シザー
 				CL->RSSetViewports(static_cast<const UINT>(std::size(DxViewports)), std::data(DxViewports));
@@ -482,32 +484,32 @@ public:
 
 			// RTV ハンドル
 			auto& RtvHeap = DxRtvHeaps[0];
-			auto RtvHandle = RtvHeap->GetCPUDescriptorHandleForHeapStart();
+			auto RtvCpuHandle = RtvHeap->GetCPUDescriptorHandleForHeapStart();
 			const auto RtvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
-			RtvHandle.ptr += RtvIncSize * i;
+			RtvCpuHandle.ptr += RtvIncSize * i;
 
 			if (HasDepth()) {
 				// DSV ハンドル
 				auto& DsvHeap = DxDsvHeaps[0];
-				auto DsvHandle = DsvHeap->GetCPUDescriptorHandleForHeapStart();
+				auto DsvCpuHandle = DsvHeap->GetCPUDescriptorHandleForHeapStart();
 
 				// レンダーターゲット (RTV, DSV)
-				const std::array RTCHs = { RtvHandle };
-				CL->OMSetRenderTargets(static_cast<const UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, &DsvHandle);
+				const std::array RTCHs = { RtvCpuHandle };
+				CL->OMSetRenderTargets(static_cast<const UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, &DsvCpuHandle);
 
 				// クリア (RTV, DSV)
 				constexpr std::array<D3D12_RECT, 0> Rects = {};
-				CL->ClearRenderTargetView(RtvHandle, DirectX::Colors::SkyBlue, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
-				CL->ClearDepthStencilView(DsvHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
+				CL->ClearRenderTargetView(RtvCpuHandle, DirectX::Colors::SkyBlue, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
+				CL->ClearDepthStencilView(DsvCpuHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
 			}
 			else {
 				// レンダーターゲット (RTV)
-				const std::array RTCHs = { RtvHandle };
+				const std::array RTCHs = { RtvCpuHandle };
 				CL->OMSetRenderTargets(static_cast<const UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, nullptr);
 
 				// クリア (RTV)
 				constexpr std::array<D3D12_RECT, 0> Rects = {};
-				CL->ClearRenderTargetView(RtvHandle, DirectX::Colors::SkyBlue, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
+				CL->ClearRenderTargetView(RtvCpuHandle, DirectX::Colors::SkyBlue, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
 			}
 
 			// 描画コマンド発行

@@ -168,6 +168,9 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
             LOGA("[WM_KEYDOWN] VK_ESCAPE\n");
             SendMessage(hWnd, WM_DESTROY, 0, 0);
             break;
+        case VK_RETURN:
+            Inst->ReCreate();
+            break;
         default:
             break;
         }

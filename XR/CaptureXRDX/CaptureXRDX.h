@@ -18,9 +18,6 @@ private:
 
 public:
 	virtual void CreateDxGeometry() override {
-		constexpr UINT32 M = 64;
-		constexpr UINT32 N = 64;
-
 		// 頂点バッファ
 		struct Vertex {
 			DirectX::XMFLOAT3 Pos;
@@ -123,7 +120,7 @@ public:
 	}
 
 	virtual void CreateDxTexture() override {
-		//DxTextures.emplace_back();
+		DxTextures.emplace_back();
 
 		DxStaticSamplerDescs.emplace_back(D3D12_STATIC_SAMPLER_DESC1({
 			.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR,
@@ -322,6 +319,7 @@ public:
 		auto& Heap = DxCbvSrvUavHeaps.emplace_back();
 		DX_VERIFY(DxDevice->CreateDescriptorHeap(&Desc, __uuidof(Heap), Heap.put_void()));
 
+		// CBV
 		auto Handle = Heap->GetCPUDescriptorHandleForHeapStart();
 		const auto IncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 		for (const auto& i : DxConstantBuffers) {
@@ -329,22 +327,7 @@ public:
 			DxDevice->CreateConstantBufferView(&CBVD, Handle);
 			Handle.ptr += IncSize;
 		}
-		for (const auto& i : DxTextures) {
-			const auto RD = i->GetDesc();
-			const D3D12_SHADER_RESOURCE_VIEW_DESC SRVD = {
-				.Format = RD.Format, 
-				.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D, 
-				.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
-				.Texture2D = D3D12_TEX2D_SRV({ 
-					.MostDetailedMip = 0, 
-					.MipLevels = RD.MipLevels, 
-					.PlaneSlice = 0, 
-					.ResourceMinLODClamp = 0.0f 
-					})				
-			};
-			DxDevice->CreateShaderResourceView(i.get(), &SRVD, Handle);
-			Handle.ptr += IncSize;
-		}
+		// SRV はキャプチャ後の処理で作成する
 	}
 
 	virtual void PopulateDxCommandList(const size_t i) override {
@@ -364,21 +347,22 @@ public:
 				const std::array DHs = { Heap.get() };
 				CL->SetDescriptorHeaps(static_cast<const UINT>(std::size(DHs)), std::data(DHs));
 
-				auto Handle = Heap->GetGPUDescriptorHandleForHeapStart();
+				// CBV b0, b1
+				auto GpuHandle = Heap->GetGPUDescriptorHandleForHeapStart();
 				const auto IncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-				Handle.ptr += IncSize * i;
+				GpuHandle.ptr += IncSize * i;
 				// フレーム毎 CBV b0 (ViewProj)
-				CL->SetGraphicsRootDescriptorTable(0, Handle);
-				Handle.ptr += IncSize;
+				CL->SetGraphicsRootDescriptorTable(0, GpuHandle);
+				GpuHandle.ptr += IncSize;
 				// オブジェクト毎 CBV b1 (World)
-				CL->SetGraphicsRootDescriptorTable(1, Handle);
-				Handle.ptr += IncSize;
+				CL->SetGraphicsRootDescriptorTable(1, GpuHandle);
+				GpuHandle.ptr += IncSize;
 
-				Handle = Heap->GetGPUDescriptorHandleForHeapStart();
-				Handle.ptr += IncSize * std::size(DxConstantBuffers);
-				// カラー SRV t0
-				//CL->SetGraphicsRootDescriptorTable(2, Handle);
-				//Handle.ptr += IncSize;
+				// SRV t0
+				GpuHandle = Heap->GetGPUDescriptorHandleForHeapStart();
+				GpuHandle.ptr += IncSize * std::size(DxConstantBuffers);
+				CL->SetGraphicsRootDescriptorTable(2, GpuHandle);
+				GpuHandle.ptr += IncSize;
 
 				// ビューポート、シザー
 				CL->RSSetViewports(static_cast<const UINT>(std::size(DxViewports)), std::data(DxViewports));
@@ -387,32 +371,32 @@ public:
 
 			// RTV ハンドル
 			auto& RtvHeap = DxRtvHeaps[0];
-			auto RtvHandle = RtvHeap->GetCPUDescriptorHandleForHeapStart();
+			auto RtvCpuHandle = RtvHeap->GetCPUDescriptorHandleForHeapStart();
 			const auto RtvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
-			RtvHandle.ptr += RtvIncSize * i;
+			RtvCpuHandle.ptr += RtvIncSize * i;
 
 			if (HasDepth()) {
 				// DSV ハンドル
 				auto& DsvHeap = DxDsvHeaps[0];
-				auto DsvHandle = DsvHeap->GetCPUDescriptorHandleForHeapStart();
+				auto DsvCpuHandle = DsvHeap->GetCPUDescriptorHandleForHeapStart();
 
 				// レンダーターゲット (RTV, DSV)
-				const std::array RTCHs = { RtvHandle };
-				CL->OMSetRenderTargets(static_cast<const UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, &DsvHandle);
+				const std::array RTCHs = { RtvCpuHandle };
+				CL->OMSetRenderTargets(static_cast<const UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, &DsvCpuHandle);
 
 				// クリア (RTV, DSV)
 				constexpr std::array<D3D12_RECT, 0> Rects = {};
-				CL->ClearRenderTargetView(RtvHandle, DirectX::Colors::SkyBlue, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
-				CL->ClearDepthStencilView(DsvHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
+				CL->ClearRenderTargetView(RtvCpuHandle, DirectX::Colors::SkyBlue, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
+				CL->ClearDepthStencilView(DsvCpuHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
 			}
 			else {
 				// レンダーターゲット (RTV)
-				const std::array RTCHs = { RtvHandle };
+				const std::array RTCHs = { RtvCpuHandle };
 				CL->OMSetRenderTargets(static_cast<const UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, nullptr);
 
 				// クリア (RTV)
 				constexpr std::array<D3D12_RECT, 0> Rects = {};
-				CL->ClearRenderTargetView(RtvHandle, DirectX::Colors::SkyBlue, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
+				CL->ClearRenderTargetView(RtvCpuHandle, DirectX::Colors::SkyBlue, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
 			}
 
 			// 描画コマンド発行
@@ -428,23 +412,49 @@ public:
 	}
 
 	Capture::OnCaptureCallback OnCapture = [&](winrt::com_ptr<ID3D11Texture2D> Surface) {
-		D3D11_TEXTURE2D_DESC Desc;
-		Surface->GetDesc(&Desc);
-		LOGA(std::data(std::format("{}x{}\n", Desc.Width, Desc.Height)));
-
 		// 共有ハンドルを作成
 		auto DxgiRes = Surface.as<IDXGIResource1>();
 		winrt::handle SharedHandle;
 		DxgiRes->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr, SharedHandle.put());
 
-		// D3D12Resource を取得
-		winrt::com_ptr<ID3D12Resource> Resource;
-		winrt::check_hresult(DxDevice->OpenSharedHandle(SharedHandle.get(), IID_PPV_ARGS(Resource.put())));
+		if (std::empty(DxTextures)) {
+			Super::Init();
+		}
+
+		auto& Tex = DxTextures[0];
+		// キャプチャ初期化は初回のみ、ウインドウを選択し直したい場合には ReCreate() してください
+		if (Tex != nullptr) {
+			return;
+		}
+
+		// リソースを取得
+		winrt::check_hresult(DxDevice->OpenSharedHandle(SharedHandle.get(), IID_PPV_ARGS(Tex.put())));
+
+		// SRV を作成
+		auto& Heap = DxCbvSrvUavHeaps[0];
+		auto CpuHandle = Heap->GetCPUDescriptorHandleForHeapStart();
+		const auto IncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+		CpuHandle.ptr += IncSize * std::size(DxConstantBuffers);
+		const auto Desc = Tex->GetDesc();
+		const D3D12_SHADER_RESOURCE_VIEW_DESC SRVD = {
+			.Format = Desc.Format,
+			.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D,
+			.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+			.Texture2D = D3D12_TEX2D_SRV({
+				.MostDetailedMip = 0,
+				.MipLevels = Desc.MipLevels,
+				.PlaneSlice = 0,
+				.ResourceMinLODClamp = 0.0f
+			})
+		};
+		DxDevice->CreateShaderResourceView(Tex.get(), &SRVD, CpuHandle);
+		CpuHandle.ptr += IncSize;
 	};
 
 	virtual void Init() override {
-		Capture::PickAndStart(CaptureXRDX::OnCapture);
-
 		Super::Init();
+
+		Capture::Stop();
+		Capture::PickWindowAndStart(CaptureXRDX::OnCapture);
 	}
 };

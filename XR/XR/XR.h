@@ -54,6 +54,9 @@ public:
 	}
 
 	virtual void Update() {
+		PollXrEvent();
+
+		// SRD 連携
 		constexpr auto ViewSpaceScale = 15.0f;
 		const auto ScalingMode = !std::empty(SRD::SrdPanelSpecs) && true;
 		const auto ScaleFactor = ScalingMode ? SRD::SrdPanelSpecs[static_cast<std::size_t>(SRD::SrdPanelIndex)].width / SRD::SrdPanelSpecs[0].width : 1.0f;

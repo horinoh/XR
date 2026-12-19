@@ -58,7 +58,7 @@ public:
 		return false;
 	}
 
-	winrt::fire_and_forget PickAndStart(const OnCaptureCallback& OnCap) {
+	winrt::fire_and_forget PickWindowAndStart(const OnCaptureCallback& OnCap) {
 		HWND hWnd = GetForegroundWindow();
 
 		winrt::Windows::Graphics::Capture::GraphicsCapturePicker Picker;

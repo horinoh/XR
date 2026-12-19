@@ -63,6 +63,8 @@ public:
 
 	virtual void SubmitDxCommand(const UINT i);
 
+	virtual void DestroyDx();
+
 protected:
 
 	winrt::com_ptr<IDXGIFactory7> DxFactory;
