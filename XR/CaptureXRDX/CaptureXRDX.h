@@ -170,21 +170,21 @@ public:
 				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(PerFrame_CBVs), .pDescriptorRanges = std::data(PerFrame_CBVs) }),
 				.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX
 			}),
-				// オブジェクト毎 Cbv b1 (World)
-				D3D12_ROOT_PARAMETER1({
-					.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
-					.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(PerObject_CBVs), .pDescriptorRanges = std::data(PerObject_CBVs) }),
-					.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX
-				}),
-				// カラー Srv t0
-				D3D12_ROOT_PARAMETER1({
-					.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
-					.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(SRVs), .pDescriptorRanges = std::data(SRVs) }),
-					.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL
-				}),
+			// オブジェクト毎 Cbv b1 (World)
+			D3D12_ROOT_PARAMETER1({
+				.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(PerObject_CBVs), .pDescriptorRanges = std::data(PerObject_CBVs) }),
+				.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX
+			}),
+			// カラー Srv t0
+			D3D12_ROOT_PARAMETER1({
+				.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(SRVs), .pDescriptorRanges = std::data(SRVs) }),
+				.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL
+			}),
 		};
 
-		// スタティックサンプラ TODO
+		// スタティックサンプラ
 		const std::array SSDs = { DxStaticSamplerDescs[0] };
 
 		// シリアライズ (入力インプット、シェーダアクセスの指定)
@@ -242,7 +242,6 @@ public:
 		// ラスタライザステート
 		constexpr D3D12_RASTERIZER_DESC RD = {
 			.FillMode = D3D12_FILL_MODE_SOLID,
-			//.FillMode = D3D12_FILL_MODE_WIREFRAME,
 			.CullMode = D3D12_CULL_MODE_BACK, .FrontCounterClockwise = TRUE,
 			.DepthBias = D3D12_DEFAULT_DEPTH_BIAS, .DepthBiasClamp = D3D12_DEFAULT_DEPTH_BIAS_CLAMP, .SlopeScaledDepthBias = D3D12_DEFAULT_SLOPE_SCALED_DEPTH_BIAS,
 			.DepthClipEnable = TRUE,
@@ -454,7 +453,6 @@ public:
 	virtual void Init() override {
 		Super::Init();
 
-		Capture::Stop();
 		Capture::PickWindowAndStart(CaptureXRDX::OnCapture);
 	}
 };

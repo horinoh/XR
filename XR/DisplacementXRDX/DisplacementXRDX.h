@@ -263,7 +263,7 @@ public:
 			}),
 		};
 
-		// スタティックサンプラ TODO
+		// スタティックサンプラ
 		const std::array SSDs = { DxStaticSamplerDescs[0], DxStaticSamplerDescs[1] };
 
 		// シリアライズ (入力インプット、シェーダアクセスの指定)
