@@ -108,7 +108,7 @@ public:
 				CL->ResourceBarrier(static_cast<UINT>(std::size(RBs)), std::data(RBs));
 			} DX_VERIFY(CL->Close());
 			SubmitDxCommand(0);
-			WaitForDxFence(DxCommandQueue.get(), DxFence.get());
+			WaitForDxFence(DxCommandQueues[0].get(), DxFence.get());
 		}
 	}
 

@@ -21,10 +21,11 @@
 ## テクスチャ
 - ソリューション右クリック - Manage NuGetPackages for... - directxtk12_desktop_win10 をインストール
 
-### Depth
+### DML
 - ソリューション右クリック - Manage NuGetPackages for... - 
 Microsoft.ML.OnnxRuntime.DirectML をインストール
 - プロジェクト右クリック - Properties - DirectML NuGet - Disable Debug Layer Copy を Debug では No、Release では Yes にしておく
+- .onnx は https://github.com/fabio-sim/Depth-Anything-ONNX/releases からダウンロードする
 
 # 素材
 - https://ambientcg.com/

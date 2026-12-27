@@ -15,12 +15,11 @@ class DML
 public:
 	DML() {}
 
-	virtual Ort::Session Init(winrt::com_ptr<ID3D12Device5> DxDevice, winrt::com_ptr<ID3D12CommandQueue> DxCommandQueue);
-	virtual void Run(Ort::Session& Session);
+	virtual Ort::Session Init(winrt::com_ptr<ID3D12Device5> DxDevice, winrt::com_ptr<ID3D12CommandQueue> DxCommandQueue, const wchar_t* ModelPath);
+	virtual void Run(Ort::Session& Session,
+		winrt::com_ptr<ID3D12Resource> InBuffer, const std::vector<int64_t>& InShape,
+		winrt::com_ptr<ID3D12Resource> OutBuffer, const std::vector<int64_t>& OutShape);
 
 	winrt::com_ptr<IDMLDevice> DmlDevice;
 	const OrtDmlApi* OrtDmlApi = nullptr;
-
-	winrt::com_ptr<ID3D12Resource> InBuffer;
-	winrt::com_ptr<ID3D12Resource> OutBuffer;
 };

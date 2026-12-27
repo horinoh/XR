@@ -94,14 +94,14 @@ public:
 				CL->ResourceBarrier(static_cast<UINT>(std::size(RBs)), std::data(RBs));
 			} DX_VERIFY(CL->Close());
 			SubmitDxCommand(0);
-			WaitForDxFence(DxCommandQueue.get(), DxFence.get());
+			WaitForDxFence(DxCommandQueues[0].get(), DxFence.get());
 		}
 	}
 
 	virtual void CreateDxConstantBuffer() override {
 		ConstantBuffers.resize(std::size(DxCommandLists));
 		for (auto& i : ConstantBuffers) {
-			// フレーム毎 b0 (ViewProj)
+			// フレーム毎 b0 (ViewProj) ... 要 256 バイトアライメント
 			const std::array ViewProjs = { DirectX::XMMatrixIdentity(), DirectX::XMMatrixIdentity() }; // 左右分 2 つ
 			DX::CreateDxUploadResource(DxConstantBuffers.emplace_back().put(), static_cast<const UINT>(RoundUp256(sizeof(ViewProjs))), std::data(ViewProjs));
 			i.ViewProj = DxConstantBuffers.back().get();
@@ -258,7 +258,7 @@ public:
 		DX::CreateDxFence();
 
 #if defined(XR_USE_GRAPHICS_API_D3D12)
-		OpenXR::CreateSession(DX::DxDevice.get(), DX::DxCommandQueue.get());
+		OpenXR::CreateSession(DX::DxDevice.get(), DX::DxCommandQueues[0].get());
 #endif
 		SRD::EnumerateSrdDevice();
 
@@ -330,7 +330,7 @@ public:
 			} World->Unmap(0, nullptr);
 		}
 
-		DX::WaitForDxFence(DxCommandQueue.get(), DxFence.get());
+		DX::WaitForDxFence(DxCommandQueues[0].get(), DxFence.get());
 		DX::SubmitDxCommand(Index);
 	}
 

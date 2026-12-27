@@ -38,7 +38,7 @@ public:
 #if defined(XR_USE_GRAPHICS_API_D3D12)
 		DX::CreateDxDevice();
 		DX::CreateDxCommandQueue();
-		OpenXR::CreateSession(DX::DxDevice.get(), DX::DxCommandQueue.get());
+		OpenXR::CreateSession(DX::DxDevice.get(), DX::DxCommandQueues[0].get());
 #elif defined(XR_USE_GRAPHICS_API_VULKAN)
 		OpenXR::CreateSession(VkInstance Instance, VkPhysicalDevice PhysicalDevice, VkDevice Device, uint32_t QueueFamilyIndex, uint32_t QueueIndex);
 #endif

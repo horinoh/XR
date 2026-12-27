@@ -5,17 +5,20 @@
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "d3dcompiler.lib")
 
-void DX::CreateDxResource(ID3D12Resource** Resource, const UINT Size, const D3D12_HEAP_TYPE HeapType, const D3D12_RESOURCE_STATES ResState, const void* Source)
+void DX::CreateDxResource(ID3D12Resource** Resource,
+	const D3D12_RESOURCE_DIMENSION Dimension, const UINT64 Width, const UINT Height, const DXGI_FORMAT Format, const D3D12_RESOURCE_FLAGS Flags, 
+	const D3D12_HEAP_TYPE HeapType, 
+	const D3D12_RESOURCE_STATES ResState, const void* Source)
 {
 	const D3D12_RESOURCE_DESC RD = {
-		.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER,
+		.Dimension = Dimension,
 		.Alignment = 0,
-		.Width = Size, .Height = 1,
+		.Width = Width, .Height = Height,
 		.DepthOrArraySize = 1, .MipLevels = 1,
-		.Format = DXGI_FORMAT_UNKNOWN,
+		.Format = Format,
 		.SampleDesc = DXGI_SAMPLE_DESC({ .Count = 1, .Quality = 0 }),
 		.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
-		.Flags = D3D12_RESOURCE_FLAG_NONE
+		.Flags = Flags
 	};
 	const D3D12_HEAP_PROPERTIES HP = {
 		.Type = HeapType,
@@ -28,7 +31,7 @@ void DX::CreateDxResource(ID3D12Resource** Resource, const UINT Size, const D3D1
 	if (nullptr != Source) {
 		BYTE* Mapped;
 		DX_VERIFY((*Resource)->Map(0, nullptr, reinterpret_cast<void**>(&Mapped))); {
-			std::memcpy(Mapped, Source, Size);
+			std::memcpy(Mapped, Source, Width);
 		} (*Resource)->Unmap(0, nullptr);
 	}
 }
@@ -64,16 +67,15 @@ void DX::CreateDxDevice()
 	DX_VERIFY(DxDevice->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &FDO, sizeof(FDO)));
 	assert(FDO.VPAndRTArrayIndexFromAnyShaderFeedingRasterizerSupportedWithoutGSEmulation && "VPAndRTArrayIndexFromAnyShaderFeedingRasterizerSupportedWithoutGSEmulation がサポートされていません");
 }
-void DX::CreateDxCommandQueue() 
-{
-	constexpr D3D12_COMMAND_QUEUE_DESC CQD = {
-		.Type = D3D12_COMMAND_LIST_TYPE_DIRECT,
+void DX::CreateDxCommandQueue(D3D12_COMMAND_LIST_TYPE Type) {
+	const D3D12_COMMAND_QUEUE_DESC CQD = {
+		.Type = Type,
 		.Priority = D3D12_COMMAND_QUEUE_PRIORITY_NORMAL,
 		.Flags = D3D12_COMMAND_QUEUE_FLAG_NONE,
 		.NodeMask = 0
 	};
-	DX_VERIFY(DxDevice->CreateCommandQueue(&CQD, __uuidof(DxCommandQueue), DxCommandQueue.put_void()));
-	LOGA("[CreateCommandQueue]\n");
+	auto& CQ = DxCommandQueues.emplace_back();
+	DX_VERIFY(DxDevice->CreateCommandQueue(&CQD, __uuidof(CQ), CQ.put_void()));
 }
 
 void DX::CreateDxFence() 
@@ -98,7 +100,7 @@ void DX::WaitForDxFence(ID3D12CommandQueue* CQ, ID3D12Fence* Fence)
 void DX::SubmitDxCommand(const UINT i)
 {
 	const std::array CLs = { static_cast<ID3D12CommandList*>(DxCommandLists[i].get()) };
-	DxCommandQueue->ExecuteCommandLists(static_cast<const UINT>(std::size(CLs)), std::data(CLs));
+	DxCommandQueues[0]->ExecuteCommandLists(static_cast<const UINT>(std::size(CLs)), std::data(CLs));
 }
 void DX::DestroyDx()
 {
@@ -122,6 +124,10 @@ void DX::DestroyDx()
 		i = nullptr;
 	}
 	DxRootSignatures.clear();
+	for (auto& i : DxUnorderedAccessBuffers) {
+		i = nullptr;
+	}
+	DxUnorderedAccessBuffers.clear();
 	DxStaticSamplerDescs.clear();
 	for (auto& i : DxTextures) {
 		i = nullptr;
@@ -154,7 +160,10 @@ void DX::DestroyDx()
 	}
 	DxCommandAllocators.clear();
 	DxFence = nullptr;
-	DxCommandQueue = nullptr;
+	for(auto& i : DxCommandQueues){
+		i = nullptr;
+	}
+	DxCommandQueues.clear();
 	DxDevice = nullptr;
 	DxAdapter = nullptr;
 	DxFactory = nullptr;

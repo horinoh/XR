@@ -28,19 +28,48 @@ class DX
 public:
 	static constexpr size_t RoundUp256(const size_t Size) { return (Size + 0xff) & ~0xff; }
 private:
-	void CreateDxResource(ID3D12Resource** Resource, const UINT Size, const D3D12_HEAP_TYPE HeapType, const D3D12_RESOURCE_STATES ResState, const void* Source = nullptr);
+	void CreateDxResource(ID3D12Resource** Resource, 
+		const D3D12_RESOURCE_DIMENSION Dimension, const UINT64 Width, const UINT Height, const DXGI_FORMAT Format, const D3D12_RESOURCE_FLAGS Flags, 
+		const D3D12_HEAP_TYPE HeapType, 
+		const D3D12_RESOURCE_STATES ResState, const void* Source = nullptr);
 
 public:
 	void CreateDxDefaultResource(ID3D12Resource** Resource, const UINT Size) {
-		CreateDxResource(Resource, Size, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_COMMON);
+		CreateDxResource(Resource, 
+			D3D12_RESOURCE_DIMENSION_BUFFER, Size, 1, DXGI_FORMAT_UNKNOWN, D3D12_RESOURCE_FLAG_NONE, 
+			D3D12_HEAP_TYPE_DEFAULT, 
+			D3D12_RESOURCE_STATE_COMMON);
 	}
 	void CreateDxUploadResource(ID3D12Resource** Resource, const UINT Size, const void* Source = nullptr) {
-		CreateDxResource(Resource, Size, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, Source);
+		CreateDxResource(Resource, 
+			D3D12_RESOURCE_DIMENSION_BUFFER, Size, 1, DXGI_FORMAT_UNKNOWN, D3D12_RESOURCE_FLAG_NONE,
+			D3D12_HEAP_TYPE_UPLOAD, 
+			D3D12_RESOURCE_STATE_GENERIC_READ, 
+			Source);
 	}
+	void CreateDxUnorderdAccessResource(ID3D12Resource** Resource, const UINT64 Size) {
+		CreateDxResource(Resource, 
+			D3D12_RESOURCE_DIMENSION_BUFFER, Size, 1, DXGI_FORMAT_UNKNOWN, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, 
+			D3D12_HEAP_TYPE_DEFAULT, 
+			D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+	}
+	void CreateDxUnorderdAccessResource(ID3D12Resource** Resource, const UINT64 Width, const UINT Height, const DXGI_FORMAT Format) {
+		CreateDxResource(Resource, 
+			D3D12_RESOURCE_DIMENSION_TEXTURE2D, Width, Height, Format, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+			D3D12_HEAP_TYPE_DEFAULT, 
+			D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+	}
+	
 
 	virtual void CreateDxDevice();
-	virtual void CreateDxCommandQueue();
+	virtual void CreateDxCommandQueue() { 
+		CreateDxCommandQueue(D3D12_COMMAND_LIST_TYPE_DIRECT); 
+		LOGA("[CreateCommandQueue]\n");
+	}
+protected:
+	void CreateDxCommandQueue(D3D12_COMMAND_LIST_TYPE Type);
 
+public:
 	virtual void CreateDxFence();
 	virtual void WaitForDxFence(ID3D12CommandQueue* CQ, ID3D12Fence* Fence);
 
@@ -52,6 +81,7 @@ public:
 
 	virtual void CreateDxConstantBuffer() {}
 	virtual void CreateDxTexture() {}
+	virtual void CreateDxUnorderedAccessBuffer() {}
 
 	virtual void CreateDxRootSignature() {}
 	virtual void CreateDxPipelineState() {}
@@ -70,7 +100,7 @@ protected:
 	winrt::com_ptr<IDXGIFactory7> DxFactory;
 	winrt::com_ptr<IDXGIAdapter1> DxAdapter;
 	winrt::com_ptr<ID3D12Device5> DxDevice;
-	winrt::com_ptr<ID3D12CommandQueue> DxCommandQueue;
+	std::vector<winrt::com_ptr<ID3D12CommandQueue>> DxCommandQueues;
 
 	winrt::com_ptr<ID3D12Fence> DxFence;
 
@@ -90,6 +120,7 @@ protected:
 	std::vector<winrt::com_ptr<ID3D12Resource>> DxConstantBuffers;
 	std::vector<winrt::com_ptr<ID3D12Resource>> DxTextures;
 	std::vector<D3D12_STATIC_SAMPLER_DESC1> DxStaticSamplerDescs;
+	std::vector<winrt::com_ptr<ID3D12Resource>> DxUnorderedAccessBuffers;
 
 	std::vector<winrt::com_ptr<ID3D12RootSignature>> DxRootSignatures;
 

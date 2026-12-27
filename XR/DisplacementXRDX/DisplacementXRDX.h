@@ -11,6 +11,14 @@
 
 // テッセレーション (ハルシェーダ、ドメインシェーダ) を使用しない
 #define NO_TESS
+#ifdef NO_TESS
+// 分割数
+#define DIMX 64
+#define DIMY 64
+#endif
+
+// ワイヤーフレームを使用しない
+#define NO_WIREFRAME
 
 class DisplacementXRDX : public XRDX
 {
@@ -20,20 +28,17 @@ private:
 public:
 #ifdef NO_TESS
 	virtual void CreateDxGeometry() override {
-		constexpr UINT32 M = 64;
-		constexpr UINT32 N = 64;
-
 		// 頂点バッファ
 		struct Vertex {
 			DirectX::XMFLOAT3 Pos;
 			DirectX::XMFLOAT2 UV;
 		};
 		std::vector<Vertex> Vertices;
-		Vertices.reserve((M + 1) * (N + 1));
-		for (UINT32 y = 0; y <= N; ++y) {
-			const float v = static_cast<float>(y) / N;
-			for (UINT32 x = 0; x <= M; ++x) {
-				const float u = static_cast<float>(x) / M;
+		Vertices.reserve((DIMX + 1) * (DIMY + 1));
+		for (UINT32 y = 0; y <= DIMY; ++y) {
+			const float v = static_cast<float>(y) / DIMY;
+			for (UINT32 x = 0; x <= DIMX; ++x) {
+				const float u = static_cast<float>(x) / DIMX;
 				Vertices.emplace_back(Vertex{ { -0.5f + u, 0.5f - v, 0.0f }, { u, v } });
 			}
 		}
@@ -47,15 +52,15 @@ public:
 
 		// インデックスバッファ
 		std::vector<UINT32> Indices;
-		Indices.reserve(N * (2 * (M + 1)) + (N - 1) * 2);
-		for (UINT32 y = 0; y < N; ++y) {
+		Indices.reserve(DIMY * (2 * (DIMX + 1)) + (DIMY - 1) * 2);
+		for (UINT32 y = 0; y < DIMY; ++y) {
 			if (y > 0) {
-				const auto First = y * (M + 1);
+				const auto First = y * (DIMX + 1);
 				Indices.insert(Indices.end(), { Indices.back(), First });
 			}
-			for (UINT32 x = 0; x <= M; ++x) {
-				const auto TL = y * (M + 1) + x;
-				const auto BL = TL + M + 1;
+			for (UINT32 x = 0; x <= DIMX; ++x) {
+				const auto TL = y * (DIMX + 1) + x;
+				const auto BL = TL + DIMX + 1;
 				Indices.insert(Indices.end(), { TL, BL });
 			}
 		}
@@ -135,27 +140,31 @@ public:
 				CL->ResourceBarrier(static_cast<UINT>(std::size(RBs)), std::data(RBs));
 			} DX_VERIFY(CL->Close());
 			SubmitDxCommand(0);
-			WaitForDxFence(DxCommandQueue.get(), DxFence.get());
+			WaitForDxFence(DxCommandQueues[0].get(), DxFence.get());
 		}
 	}
 #endif
 
 	virtual void CreateDxTexture() override {
 		const auto BasePath = std::filesystem::path("..") / "DDS";
-		DirectX::ResourceUploadBatch UploadDisplacement(DxDevice.get());
-		UploadDisplacement.Begin();
+		
+		// [0] ディスプレースメントテクスチャ
+		DirectX::ResourceUploadBatch UploadDisp(DxDevice.get());
+		UploadDisp.Begin();
 		{
-			DX_VERIFY(CreateDDSTextureFromFile(DxDevice.get(), UploadDisplacement, std::data((BasePath / "Rocks007_2K_Displacement.dds").wstring()), DxTextures.emplace_back().put()));
+			DX_VERIFY(CreateDDSTextureFromFile(DxDevice.get(), UploadDisp, std::data((BasePath / "Rocks007_2K_Displacement.dds").wstring()), DxTextures.emplace_back().put()));
 		}
-		auto FinishDisplacement = UploadDisplacement.End(DxCommandQueue.get());
+		auto FinishDisp = UploadDisp.End(DxCommandQueues[0].get());
 
+		// [1] カラーテクスチャ
 		DirectX::ResourceUploadBatch UploadColor(DxDevice.get());
 		UploadColor.Begin();
 		{
 			DX_VERIFY(CreateDDSTextureFromFile(DxDevice.get(), UploadColor, std::data((BasePath / "Rocks007_2K_Color.dds").wstring()), DxTextures.emplace_back().put()));
 		}
-		auto FinishColor = UploadColor.End(DxCommandQueue.get());
+		auto FinishColor = UploadColor.End(DxCommandQueues[0].get());
 
+		// [0, 1] サンプラ
 		DxStaticSamplerDescs.emplace_back(D3D12_STATIC_SAMPLER_DESC1({
 			.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR,
 			.AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP, .AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP, .AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP,
@@ -183,7 +192,8 @@ public:
 			.Flags = D3D12_SAMPLER_FLAG_NONE
 			}));
 
-		FinishDisplacement.wait();
+		// アップロード完了待ち
+		FinishDisp.wait();
 		FinishColor.wait();
 	}
 
@@ -207,7 +217,7 @@ public:
 			}),
 		};
 		// SRV t0
-		constexpr std::array Displacement_SRVs = {
+		constexpr std::array Disp_SRVs = {
 			D3D12_DESCRIPTOR_RANGE1({
 				.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
 				.NumDescriptors = 1, .BaseShaderRegister = 0, .RegisterSpace = 0,
@@ -225,7 +235,7 @@ public:
 			}),
 		};
 		const std::array RPs = {
-			// フレーム毎 Cbv b0 (ViewProj)
+			// CBV b0 (ViewProj : フレーム毎)
 			D3D12_ROOT_PARAMETER1({
 				.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
 				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(PerFrame_CBVs), .pDescriptorRanges = std::data(PerFrame_CBVs) }),
@@ -235,7 +245,7 @@ public:
 				.ShaderVisibility = D3D12_SHADER_VISIBILITY_DOMAIN
 #endif
 			}),
-			// オブジェクト毎 Cbv b1 (World)
+			// CBV b1 (World : オブジェクト毎)
 			D3D12_ROOT_PARAMETER1({
 				.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
 				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(PerObject_CBVs), .pDescriptorRanges = std::data(PerObject_CBVs) }),
@@ -245,17 +255,17 @@ public:
 				.ShaderVisibility = D3D12_SHADER_VISIBILITY_DOMAIN
 #endif
 			}),
-			// ディスプレースメント Srv t0
+			// SRV t0 (ディスプレースメント)
 			D3D12_ROOT_PARAMETER1({
 				.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
-				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(Displacement_SRVs), .pDescriptorRanges = std::data(Displacement_SRVs) }),
+				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(Disp_SRVs), .pDescriptorRanges = std::data(Disp_SRVs) }),
 #ifdef NO_TESS
 				.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX
 #else
 				.ShaderVisibility = D3D12_SHADER_VISIBILITY_DOMAIN
 #endif
 			}),
-			// カラー Srv t1
+			// SRV t1 (カラー)
 			D3D12_ROOT_PARAMETER1({
 				.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
 				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(Color_SRVs), .pDescriptorRanges = std::data(Color_SRVs) }),
@@ -291,7 +301,7 @@ public:
 		winrt::com_ptr<ID3DBlob> ErrorBlob;
 		DX_VERIFY(D3D12SerializeVersionedRootSignature(&VRSD, Blob.put(), ErrorBlob.put()));
 
-		// ルートシグネチャを作成
+		// [0] ルートシグネチャを作成
 		auto& RS = DxRootSignatures.emplace_back();
 		DX_VERIFY(DxDevice->CreateRootSignature(0, Blob->GetBufferPointer(), Blob->GetBufferSize(), __uuidof(RS), RS.put_void()));
 	}
@@ -336,8 +346,11 @@ public:
 
 		// ラスタライザステート
 		constexpr D3D12_RASTERIZER_DESC RD = {
+#ifdef NO_WIREFRAME
 			.FillMode = D3D12_FILL_MODE_SOLID,
-			//.FillMode = D3D12_FILL_MODE_WIREFRAME,
+#else
+			.FillMode = D3D12_FILL_MODE_WIREFRAME,
+#endif
 			.CullMode = D3D12_CULL_MODE_BACK, .FrontCounterClockwise = TRUE,
 			.DepthBias = D3D12_DEFAULT_DEPTH_BIAS, .DepthBiasClamp = D3D12_DEFAULT_DEPTH_BIAS_CLAMP, .SlopeScaledDepthBias = D3D12_DEFAULT_SLOPE_SCALED_DEPTH_BIAS,
 			.DepthClipEnable = TRUE,
@@ -411,12 +424,13 @@ public:
 		std::ranges::copy(RTBDs, GPSD.BlendState.RenderTarget);
 		std::ranges::copy(RTVFormats, GPSD.RTVFormats);
 
+		// [0] パイプラインステート
 		auto& PS = DxPipelineStates.emplace_back();
 		DX_VERIFY(DxDevice->CreateGraphicsPipelineState(&GPSD, __uuidof(PS), PS.put_void()));
 	}
 	
 	virtual void CreateDxDescriptorHeap_CbvSrvUav() override {
-		// CSV, SRV デスクリプタヒープ
+		// CBV, SRV デスクリプタヒープ
 		const D3D12_DESCRIPTOR_HEAP_DESC Desc = {
 			.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
 			.NumDescriptors = static_cast<UINT>(std::size(DxConstantBuffers) + std::size(DxTextures)),
@@ -426,14 +440,19 @@ public:
 		auto& Heap = DxCbvSrvUavHeaps.emplace_back();
 		DX_VERIFY(DxDevice->CreateDescriptorHeap(&Desc, __uuidof(Heap), Heap.put_void()));
 
+		// CBV, SRV ビュー
 		auto CpuHandle = Heap->GetCPUDescriptorHandleForHeapStart();
 		const auto IncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 		for (const auto& i : DxConstantBuffers) {
-			const D3D12_CONSTANT_BUFFER_VIEW_DESC CBVD = { .BufferLocation = i->GetGPUVirtualAddress(), .SizeInBytes = static_cast<const UINT>(i->GetDesc().Width), };
+			const auto CBVD = D3D12_CONSTANT_BUFFER_VIEW_DESC({ 
+				.BufferLocation = i->GetGPUVirtualAddress(),
+				.SizeInBytes = static_cast<const UINT>(i->GetDesc().Width),
+			});
 			DxDevice->CreateConstantBufferView(&CBVD, CpuHandle);
 			CpuHandle.ptr += IncSize;
 		}
 		for (const auto& i : DxTextures) {
+			// DXTK のヘルパ関数
 			DirectX::CreateShaderResourceView(DxDevice.get(), i.get(), CpuHandle);
 			CpuHandle.ptr += IncSize;
 		}
@@ -443,10 +462,10 @@ public:
 		const auto CA = DxCommandAllocators[0].get();
 		const auto CL = DxCommandLists[i].get();
 		DX_VERIFY(CL->Reset(CA, nullptr)); {
-			// ルートシグネチャ
+			// [0] ルートシグネチャ
 			CL->SetGraphicsRootSignature(DxRootSignatures[0].get());
 
-			// パイプラインステート
+			// [0] パイプラインステート
 			CL->SetPipelineState(DxPipelineStates[0].get());
 
 			// CBV
@@ -456,24 +475,22 @@ public:
 				const std::array DHs = { Heap.get() };
 				CL->SetDescriptorHeaps(static_cast<const UINT>(std::size(DHs)), std::data(DHs));
 
-				// CBV b0, b1
 				auto GpuHandle = Heap->GetGPUDescriptorHandleForHeapStart();
 				const auto IncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 				GpuHandle.ptr += IncSize * i;
-				// フレーム毎 CBV b0 (ViewProj)
+				// CBV b0 (ViewProj : フレーム毎)
 				CL->SetGraphicsRootDescriptorTable(0, GpuHandle);
 				GpuHandle.ptr += IncSize;
-				// オブジェクト毎 CBV b1 (World)
+				// CBV b1 (World : オブジェクト毎)
 				CL->SetGraphicsRootDescriptorTable(1, GpuHandle);
 				GpuHandle.ptr += IncSize;
 
-				// SRV t0, t1
 				GpuHandle = Heap->GetGPUDescriptorHandleForHeapStart();
 				GpuHandle.ptr += IncSize * std::size(DxConstantBuffers);
-				// ディスプレースメント SRV t0
+				// SRV t0 (ディスプレースメント)
 				CL->SetGraphicsRootDescriptorTable(2, GpuHandle);
 				GpuHandle.ptr += IncSize;
-				// カラー SRV t1
+				// SRV t1 (カラー)
 				CL->SetGraphicsRootDescriptorTable(3, GpuHandle);
 				GpuHandle.ptr += IncSize;
 
