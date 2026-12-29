@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 #include "DX.h"
 
 #pragma warning(push)
@@ -15,10 +17,13 @@ class DML
 public:
 	DML() {}
 
-	virtual Ort::Session Init(winrt::com_ptr<ID3D12Device5> DxDevice, winrt::com_ptr<ID3D12CommandQueue> DxCommandQueue, const wchar_t* ModelPath);
-	virtual void Run(Ort::Session& Session,
-		winrt::com_ptr<ID3D12Resource> InBuffer, const std::vector<int64_t>& InShape,
-		winrt::com_ptr<ID3D12Resource> OutBuffer, const std::vector<int64_t>& OutShape);
+	virtual Ort::Session Init(winrt::com_ptr<ID3D12Device5> DxDevice, ID3D12CommandQueue* DxCommandQueue, const wchar_t* ModelPath);
+	virtual void Run(Ort::Session& Session, ID3D12Resource* InBuffer, ID3D12Resource* OutBuffer);
+
+	std::string DmlInputName;
+	std::string DmlOutputName;
+	std::vector<int64_t> DmlInputShape;
+	std::vector<int64_t> DmlOutputShape;
 
 	winrt::com_ptr<IDMLDevice> DmlDevice;
 	const OrtDmlApi* OrtDmlApi = nullptr;

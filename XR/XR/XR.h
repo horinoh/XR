@@ -33,32 +33,33 @@ public:
 	{}
 
 	virtual void Init() {
-		OpenXR::CreateXrInstance();
+		CreateXrInstance();
 
 #if defined(XR_USE_GRAPHICS_API_D3D12)
-		DX::CreateDxDevice();
-		DX::CreateDxCommandQueue();
-		OpenXR::CreateSession(DX::DxDevice.get(), DX::DxCommandQueues[0].get());
+		CreateDxDevice();
+		CreateDxCommandQueue();
+		CreateXrSession(DxDevice.get(), DxCommandQueues[0].get());
 #elif defined(XR_USE_GRAPHICS_API_VULKAN)
 		OpenXR::CreateSession(VkInstance Instance, VkPhysicalDevice PhysicalDevice, VkDevice Device, uint32_t QueueFamilyIndex, uint32_t QueueIndex);
 #endif
-		SRD::EnumerateSrdDevice();
+		EnumerateSrdDevice();
+		EnumerateSrdPanelSpecs();
 
-		OpenXR::CreateXrReferenceSpace();
-		OpenXR::CreateXrViews();
+		CreateXrReferenceSpace();
+		CreateXrViews();
 
-		OpenXR::CreateXrSwapchain(DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, DXGI_FORMAT_D32_FLOAT);
-		OpenXR::GetXrSwapchainImage();
+		CreateXrSwapchain(DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, DXGI_FORMAT_D32_FLOAT);
+		GetXrSwapchainImage();
 
-		OpenXR::BeginXrSession();
+		BeginXrSession();
 	}
 
 	virtual void Update() {
 		PollXrEvent();
 
-		// SRD 連携
+		// SRD 連携 #TODO
 		constexpr auto ViewSpaceScale = 15.0f;
-		const auto ScalingMode = !std::empty(SRD::SrdPanelSpecs) && true;
+		const auto ScalingMode = !std::empty(SRD::SrdPanelSpecs) && false;
 		const auto ScaleFactor = ScalingMode ? SRD::SrdPanelSpecs[static_cast<std::size_t>(SRD::SrdPanelIndex)].width / SRD::SrdPanelSpecs[0].width : 1.0f;
 		sony::openxr::extension::SetViewSpaceScale(XrSession, ViewSpaceScale / ScaleFactor);
 
@@ -66,8 +67,8 @@ public:
 	}
 
 	virtual void Destroy() {
-		OpenXR::EndXrSession();
+		EndXrSession();
 
-		OpenXR::DestroyXr();
+		DestroyXr();
 	}
 };

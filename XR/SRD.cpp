@@ -19,6 +19,7 @@ void SRD::EnumerateSrdDevice()
 	// デバイスの列挙
 	uint64_t DeviceCount = 0;
 	SRD_VERIFY(sony::oz::xr_runtime::GetDeviceNum(SrdPlatformId, &DeviceCount));
+	// デバイスが見つからない場合でも 1 が返る、見つかった場合には 2 以上が返る
 	SrdDeviceInfos.resize(DeviceCount);
 	SRD_VERIFY(sony::oz::xr_runtime::EnumerateDevices(SrdPlatformId, DeviceCount, std::data(SrdDeviceInfos)));
 	LOGA("[sony::oz::xr_runtime::EnumerateDevices]\n");
@@ -31,9 +32,9 @@ void SRD::EnumerateSrdDevice()
 		LOGA(std::data(std::format("\t\t.left, .top, .right, .bottom = {}, {}, {}, {}\n", i.target_monitor_rectangle.left, i.target_monitor_rectangle.top, i.target_monitor_rectangle.right, i.target_monitor_rectangle.bottom)));
 		LOGA("\t.primary_monitor_rectangle\n");
 		LOGA(std::data(std::format("\t\t.left, .top, .right, .bottom = {}, {}, {}, {}\n", i.primary_monitor_rectangle.left, i.primary_monitor_rectangle.top, i.primary_monitor_rectangle.right, i.primary_monitor_rectangle.bottom)));
-		//if (i.product_id == std::string("ELF-MN1")) {
-		//	SrdPanelIndex = sony::oz::xr_runtime::SupportDevice::ELF_MN1; // SrdPanelSpecs[] のインデックスとなる
-		//}
+		if (i.product_id == std::string("ELF-MN1")) {
+			//SrdPanelIndex = sony::oz::xr_runtime::SupportDevice::ELF_MN1; // SrdPanelSpecs[] のインデックス
+		}
 	}
 }
 void SRD::EnumerateSrdPanelSpecs() 

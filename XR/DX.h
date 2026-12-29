@@ -60,6 +60,26 @@ public:
 			D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 	}
 	
+	void CreateDxCommandListType(const D3D12_COMMAND_LIST_TYPE Type, const UINT Count) {
+		auto& CA = DxCommandAllocators.emplace_back();
+		DX_VERIFY(DxDevice->CreateCommandAllocator(Type, __uuidof(CA), CA.put_void()));
+
+		for (UINT i = 0; i < Count; ++i) {
+			auto& CL = DxCommandLists.emplace_back();
+			DX_VERIFY(DxDevice->CreateCommandList(0, Type, CA.get(), nullptr, __uuidof(CL), CL.put_void()));
+			DX_VERIFY(CL->Close());
+		}
+	}
+
+#ifdef _DEBUG
+	DWORD CallbackCookie = 0;
+	static void OnDxDebugMessage(D3D12_MESSAGE_CATEGORY Category, D3D12_MESSAGE_SEVERITY Severity, D3D12_MESSAGE_ID ID, LPCSTR pDescription, void* pContext) {
+		if (Severity == D3D12_MESSAGE_SEVERITY_CORRUPTION || Severity == D3D12_MESSAGE_SEVERITY_ERROR) {
+			LOGA(std::data(std::format("[DxDebugMessage] {}", pDescription)));
+			__debugbreak();
+		}
+	}
+#endif
 
 	virtual void CreateDxDevice();
 	virtual void CreateDxCommandQueue() { 

@@ -55,7 +55,8 @@ void OpenXR::CreateXrInstance()
 		.applicationInfo = {
 			.applicationName = "OpenXR", .applicationVersion = 1,
 			.engineName = "Visual Studio", .engineVersion = 2026,
-			.apiVersion = XR_CURRENT_API_VERSION,
+			//.apiVersion = XR_CURRENT_API_VERSION,
+			.apiVersion = XR_API_VERSION_1_0,
 		},
 		.enabledApiLayerCount = static_cast<uint32_t>(std::size(LayerNames)), .enabledApiLayerNames = std::data(LayerNames),
 		.enabledExtensionCount = static_cast<uint32_t>(std::size(ExtensionNames)), .enabledExtensionNames = std::data(ExtensionNames),
@@ -75,7 +76,7 @@ void OpenXR::CreateXrInstance()
 }
 
 #if defined(XR_USE_GRAPHICS_API_D3D12)
-void OpenXR::CreateSession(ID3D12Device* DxDevice, ID3D12CommandQueue* DxQueue)
+void OpenXR::CreateXrSession(ID3D12Device* DxDevice, ID3D12CommandQueue* DxQueue)
 {
 	//!< グラフィックス要件をチェック (セッション開始前に必要)
 	XrGraphicsRequirementsD3D12KHR GR = {

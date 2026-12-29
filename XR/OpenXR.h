@@ -41,7 +41,7 @@ public:
 	virtual void CreateXrInstance();
 
 #if defined(XR_USE_GRAPHICS_API_D3D12)
-	virtual void CreateSession(ID3D12Device *Device, ID3D12CommandQueue *Queue);
+	virtual void CreateXrSession(ID3D12Device *Device, ID3D12CommandQueue *Queue);
 #elif defined(XR_USE_GRAPHICS_API_VULKAN)
 	virtual void CreateSession(VkInstance Instance, VkPhysicalDevice PhysicalDevice, VkDevice Device, uint32_t QueueFamilyIndex, uint32_t QueueIndex);
 #endif
@@ -61,6 +61,7 @@ public:
 	}
 #endif
 	virtual void GetXrSwapchainImage();
+	size_t GetXrSwapchainImageCount(const size_t i = 0) const { return std::size(XrImages[i]); }
 
 	virtual void BeginXrSession();
 	virtual void EndXrSession();

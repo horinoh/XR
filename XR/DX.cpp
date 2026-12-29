@@ -4,6 +4,9 @@
 #pragma comment(lib, "d3d12.lib")
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "d3dcompiler.lib")
+#ifdef _DEBUG
+#pragma comment(lib, "runtimeobject.lib")
+#endif
 
 void DX::CreateDxResource(ID3D12Resource** Resource,
 	const D3D12_RESOURCE_DIMENSION Dimension, const UINT64 Width, const UINT Height, const DXGI_FORMAT Format, const D3D12_RESOURCE_FLAGS Flags, 
@@ -61,6 +64,15 @@ void DX::CreateDxDevice()
 
 	DX_VERIFY(D3D12CreateDevice(DxAdapter.get(), D3D_FEATURE_LEVEL_12_2, __uuidof(DxDevice), DxDevice.put_void()));
 	LOGA("[D3D12CreateDevice]\n");
+
+#ifdef _DEBUG
+	winrt::com_ptr<ID3D12InfoQueue> InfoQueue;
+	DX_VERIFY(DxDevice->QueryInterface(IID_PPV_ARGS(&InfoQueue)));
+	auto InfoQueue1 = InfoQueue.as<ID3D12InfoQueue1>();
+	if (InfoQueue1 != nullptr) {
+		DX_VERIFY(InfoQueue1->RegisterMessageCallback(&DX::OnDxDebugMessage, D3D12_MESSAGE_CALLBACK_FLAG_NONE, nullptr, &CallbackCookie));
+	}
+#endif
 
 	// ジオメトリシェーダー以外で SV_ViewportArrayIndex を使用できるかチェック
 	D3D12_FEATURE_DATA_D3D12_OPTIONS FDO = {};
@@ -164,6 +176,16 @@ void DX::DestroyDx()
 		i = nullptr;
 	}
 	DxCommandQueues.clear();
+
+#ifdef _DEBUG
+	winrt::com_ptr<ID3D12InfoQueue> InfoQueue;
+	DX_VERIFY(DxDevice->QueryInterface(IID_PPV_ARGS(&InfoQueue)));
+	auto InfoQueue1 = InfoQueue.as<ID3D12InfoQueue1>();
+	if (InfoQueue1 != nullptr) {
+		DX_VERIFY(InfoQueue1->UnregisterMessageCallback(CallbackCookie));
+	}
+#endif
+
 	DxDevice = nullptr;
 	DxAdapter = nullptr;
 	DxFactory = nullptr;

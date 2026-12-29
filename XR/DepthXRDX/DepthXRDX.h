@@ -16,9 +16,27 @@ class DepthXRDX : public XRDX, public DML
 private:
 	using Super = XRDX;
 
-	// パッチサイズ 14 の為 14 の倍数
-	static const uint32_t DmlWidth = 364;
-	static const uint32_t DmlHeight = 728;
+protected:
+	struct PreProcess
+	{
+		uint32_t Width;
+		uint32_t Height;
+	};
+	PreProcess Pre;
+	struct PostProcess : PreProcess
+	{
+		float MinVal;
+		float MaxVal;
+		uint32_t InvertDepth;
+		uint32_t Normalize;
+	};
+	PostProcess Post;
+	struct ConstantBuffer_Compute
+	{
+		ID3D12Resource* Pre = nullptr;
+		ID3D12Resource* Post = nullptr;
+	};
+	ConstantBuffer_Compute ConstantBuffer_Compute;
 
 public:
 	virtual void CreateDxCommandQueue() override {
@@ -26,6 +44,12 @@ public:
 
 		// [1] コンピュート用のコマンドキューを作成
 		DX::CreateDxCommandQueue(D3D12_COMMAND_LIST_TYPE_COMPUTE);
+	}
+	virtual void CreateDxCommandList() override {
+		Super::CreateDxCommandList();
+
+		// コンピュート用のコマンドリスト
+		CreateDxCommandListType(D3D12_COMMAND_LIST_TYPE_COMPUTE, 1);
 	}
 
 	virtual void CreateDxGeometry() override {
@@ -82,10 +106,10 @@ public:
 
 		// [1] インダイレクトバッファ (コンピュート)
 		const auto DA = D3D12_DISPATCH_ARGUMENTS({
-			.ThreadGroupCountX = (DmlWidth + 7) / 8, 
-			.ThreadGroupCountY = (DmlHeight + 7) / 8, 
+			.ThreadGroupCountX = (Pre.Width + 7) / 8,
+			.ThreadGroupCountY = (Pre.Height + 7) / 8,
 			.ThreadGroupCountZ = 1
-		});
+			});
 		auto& ID_Comp = DxIndirectBuffers.emplace_back();
 		DX::CreateDxDefaultResource(ID_Comp.first.put(), static_cast<const UINT>(sizeof(DA)));
 		constexpr std::array IADs_Comp = { D3D12_INDIRECT_ARGUMENT_DESC({ .Type = D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH }), };
@@ -96,7 +120,7 @@ public:
 		};
 		auto& CS_Comp = ID_Comp.second;
 		DX_VERIFY(DxDevice->CreateCommandSignature(&CSD1, nullptr, __uuidof(CS_Comp), CS_Comp.put_void()));
-		
+
 		winrt::com_ptr<ID3D12Resource> UploadDispatch;
 		DX::CreateDxUploadResource(UploadDispatch.put(), static_cast<const UINT>(sizeof(DA)), &DA);
 
@@ -163,16 +187,16 @@ public:
 	}
 
 	virtual void CreateDxConstantBuffer() override {
-		// [0, size(DxCommandLists) * 2]
+		// [0, GetXrSwapchainImageCount * 2]
 		Super::CreateDxConstantBuffer();
-	
-		// [6]
-		constexpr std::array Pre = { DmlWidth, DmlHeight };
-		DX::CreateDxUploadResource(DxConstantBuffers.emplace_back().put(), static_cast<const UINT>(RoundUp256(sizeof(Pre))), std::data(Pre));
-		
-		// [7]
-		constexpr std::array Post = { DmlWidth, DmlHeight };
-		DX::CreateDxUploadResource(DxConstantBuffers.emplace_back().put(), static_cast<const UINT>(RoundUp256(sizeof(Post))), std::data(Post));
+
+		// [GetXrSwapchainImageCount * 2]
+		DX::CreateDxUploadResource(DxConstantBuffers.emplace_back().put(), static_cast<const UINT>(RoundUp256(sizeof(Pre))), &Pre);
+		ConstantBuffer_Compute.Pre = DxConstantBuffers.back().get();
+
+		// [GetXrSwapchainImageCount * 2 + 1]
+		DX::CreateDxUploadResource(DxConstantBuffers.emplace_back().put(), static_cast<const UINT>(RoundUp256(sizeof(Post))), &Post);
+		ConstantBuffer_Compute.Post = DxConstantBuffers.back().get();
 	}
 
 	virtual void CreateDxTexture() override {
@@ -188,7 +212,7 @@ public:
 
 		// 深度テクスチャ TODO
 		//DxTextures.emplace_back();
-		
+
 		// [0, 1] サンプラ
 		DxStaticSamplerDescs.emplace_back(D3D12_STATIC_SAMPLER_DESC1({
 			.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR,
@@ -200,7 +224,7 @@ public:
 			.MinLOD = 0.0f, .MaxLOD = 1.0f,
 			.ShaderRegister = 0, .RegisterSpace = 0, .ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL,
 			.Flags = D3D12_SAMPLER_FLAG_NONE
-		}));
+			}));
 		DxStaticSamplerDescs.emplace_back(D3D12_STATIC_SAMPLER_DESC1({
 			.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR,
 			.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP, .AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP, .AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
@@ -211,16 +235,16 @@ public:
 			.MinLOD = 0.0f, .MaxLOD = 1.0f,
 			.ShaderRegister = 0, .RegisterSpace = 0, .ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
 			.Flags = D3D12_SAMPLER_FLAG_NONE
-		}));
+			}));
 
 		Finish.wait();
 	}
 	virtual void CreateDxUnorderedAccessBuffer() override {
 		// [0]
-		DX::CreateDxUnorderdAccessResource(DxUnorderedAccessBuffers.emplace_back().put(), 3 * DmlWidth * DmlHeight * sizeof(float));
-	
+		DX::CreateDxUnorderdAccessResource(DxUnorderedAccessBuffers.emplace_back().put(), 3 * Pre.Width * Pre.Height * sizeof(float));
+
 		// [1]
-		DX::CreateDxUnorderdAccessResource(DxUnorderedAccessBuffers.emplace_back().put(), DmlWidth * DmlHeight * sizeof(float));
+		DX::CreateDxUnorderdAccessResource(DxUnorderedAccessBuffers.emplace_back().put(), Post.Width * Post.Height * sizeof(float));
 	}
 
 	virtual void CreateDxRootSignature() override {
@@ -264,18 +288,18 @@ public:
 				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(PerFrame_CBVs), .pDescriptorRanges = std::data(PerFrame_CBVs) }),
 				.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX
 			}),
-			// CBV b1 (World)
-			D3D12_ROOT_PARAMETER1({
-				.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
-				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(PerObject_CBVs), .pDescriptorRanges = std::data(PerObject_CBVs) }),
-				.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX
-			}),
-			// SRV t0
-			D3D12_ROOT_PARAMETER1({
-				.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
-				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(SRVs), .pDescriptorRanges = std::data(SRVs) }),
-				.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL
-			}),
+				// CBV b1 (World)
+				D3D12_ROOT_PARAMETER1({
+					.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+					.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(PerObject_CBVs), .pDescriptorRanges = std::data(PerObject_CBVs) }),
+					.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX
+				}),
+				// SRV t0
+				D3D12_ROOT_PARAMETER1({
+					.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+					.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(SRVs), .pDescriptorRanges = std::data(SRVs) }),
+					.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL
+				}),
 		};
 
 		// スタティックサンプラ
@@ -342,18 +366,18 @@ public:
 				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(CBVs), .pDescriptorRanges = std::data(CBVs) }),
 				.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
 			}),
-			// SRV t0
-			D3D12_ROOT_PARAMETER1({
-				.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
-				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(SRVs), .pDescriptorRanges = std::data(SRVs) }),
-				.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
-			}),
-			// UAV u0
-			D3D12_ROOT_PARAMETER1({
-				.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
-				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(UAVs), .pDescriptorRanges = std::data(UAVs) }),
-				.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
-			}),
+				// SRV t0
+				D3D12_ROOT_PARAMETER1({
+					.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+					.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(SRVs), .pDescriptorRanges = std::data(SRVs) }),
+					.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
+				}),
+				// UAV u0
+				D3D12_ROOT_PARAMETER1({
+					.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+					.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(UAVs), .pDescriptorRanges = std::data(UAVs) }),
+					.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
+				}),
 		};
 
 		const std::array SSDs = { DxStaticSamplerDescs[1] };
@@ -380,7 +404,7 @@ public:
 
 		// [1] ルートシグネチャ (コンピュート)
 		auto& RS = DxRootSignatures.emplace_back();
-		DX_VERIFY(DxDevice->CreateRootSignature(0, Blob->GetBufferPointer(), Blob->GetBufferSize(), __uuidof(RS), RS.put_void()));		
+		DX_VERIFY(DxDevice->CreateRootSignature(0, Blob->GetBufferPointer(), Blob->GetBufferSize(), __uuidof(RS), RS.put_void()));
 	}
 
 	virtual void CreateDxPipelineState() override {
@@ -536,10 +560,10 @@ public:
 		const auto IncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 		// CBV
 		for (const auto& i : DxConstantBuffers) {
-			const auto CBVD = D3D12_CONSTANT_BUFFER_VIEW_DESC({ 
-				.BufferLocation = i->GetGPUVirtualAddress(), 
+			const auto CBVD = D3D12_CONSTANT_BUFFER_VIEW_DESC({
+				.BufferLocation = i->GetGPUVirtualAddress(),
 				.SizeInBytes = static_cast<const UINT>(i->GetDesc().Width),
-			});
+				});
 			DxDevice->CreateConstantBufferView(&CBVD, CpuHandle);
 			CpuHandle.ptr += IncSize;
 		}
@@ -561,7 +585,7 @@ public:
 					.CounterOffsetInBytes = 0,
 					.Flags = D3D12_BUFFER_UAV_FLAG_NONE,
 				}),
-			});
+				});
 			DxDevice->CreateUnorderedAccessView(i.get(), nullptr, &UAVD, CpuHandle);
 			CpuHandle.ptr += IncSize;
 		}
@@ -648,89 +672,168 @@ public:
 	}
 
 	virtual void Init() override {
-		Super::Init();
+		CreateXrInstance();
 
-		const auto CA = DxCommandAllocators[0].get();
-		const auto CL = DxCommandLists[0].get();
+		CreateDxDevice();
+		CreateDxCommandQueue();
+
+		auto OrtSession = DML::Init(DxDevice, DxCommandQueues[1].get(), L"depth_anything_v2_vits.onnx");
+		{
+			Pre.Width = static_cast<const uint32_t>(DmlInputShape[2]);
+			Pre.Height = static_cast<const uint32_t>(DmlInputShape[3]);
+			Post.Width = static_cast<const uint32_t>(DmlOutputShape[1]);
+			Post.Height = static_cast<const uint32_t>(DmlOutputShape[2]);
+		}
+
+		CreateDxFence();
+
+#if defined(XR_USE_GRAPHICS_API_D3D12)
+		CreateXrSession(DX::DxDevice.get(), DX::DxCommandQueues[0].get());
+#endif
+		EnumerateSrdDevice();
+		EnumerateSrdPanelSpecs();
+
+		CreateXrReferenceSpace();
+		CreateXrViews();
+
+		CreateXrSwapchain(DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, DXGI_FORMAT_D32_FLOAT);
+		GetXrSwapchainImage();
+
+		CreateDxCommandList();
+
+		CreateDxGeometry();
+
+		CreateDxConstantBuffer();
+		CreateDxTexture();
+		CreateDxUnorderedAccessBuffer();
+
+		CreateDxRootSignature();
+
+		CreateDxPipelineState();
+
+		CreateDxDescriptorHeap();
+
+		CreateDxTargetView();
+
+		CreateDxViewport();
+
+		for (auto i = 0; i < GetXrSwapchainImageCount(); ++i) {
+			PopulateDxCommandList(i);
+		}
+
+		BeginXrSession();
+
+		{
+			// 前処理
+			DmlPreProcess();
+
+			// 深度推定
+			DML::Run(OrtSession, DxUnorderedAccessBuffers[0].get(), DxUnorderedAccessBuffers[1].get());
+
+			// 後処理
+			DmlPostProcess();
+		}
+	}
+	// 深度推定前処理
+	void DmlPreProcess()
+	{
+		const auto CA = DxCommandAllocators[1].get();
+		const auto CL = DxCommandLists[GetXrSwapchainImageCount()].get();
 		// [1]
 		const auto RS = DxRootSignatures[1].get();
 		// [1]
 		const auto& IB = DxIndirectBuffers[1];
-#if false
-		// 前処理
-		{
-			// [1]
-			const auto PS = DxPipelineStates[1].get();
 
-			DX_VERIFY(CL->Reset(CA, PS)); {
-				CL->SetComputeRootSignature(RS);
-				CL->SetPipelineState(PS);
+		//{
+		//	BYTE* Mapped;
+		//	DX_VERIFY(ConstantBuffer_Compute.Pre->Map(0, nullptr, reinterpret_cast<void**>(&Mapped))); {
+		//		auto Pre = reinterpret_cast<PreProcess*>(Mapped);
+		//		Pre->Width = static_cast<const uint32_t>(DmlInputShape[2]);
+		//		Pre->Height = static_cast<const uint32_t>(DmlInputShape[3]);
+		//	} ConstantBuffer_Compute.Pre->Unmap(0, nullptr);
+		//}
 
-				auto& Heap = DxCbvSrvUavHeaps[0];
-				const std::array DHs = { Heap.get() };
-				CL->SetDescriptorHeaps(static_cast<const UINT>(std::size(DHs)), std::data(DHs));
+		// [1]
+		const auto PS = DxPipelineStates[1].get();
 
-				const auto IncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+		DX_VERIFY(CL->Reset(CA, PS)); {
+			CL->SetComputeRootSignature(RS);
+			CL->SetPipelineState(PS);
 
-				auto GpuHandle = Heap->GetGPUDescriptorHandleForHeapStart();
-				GpuHandle.ptr += IncSize * std::size(DxCommandLists) * 2; // コマンドリスト数 x 2 (ViewProj + World)
-				// CBV b0
-				CL->SetComputeRootDescriptorTable(0, GpuHandle);
-				GpuHandle.ptr += IncSize;
+			auto& Heap = DxCbvSrvUavHeaps[0];
+			const std::array DHs = { Heap.get() };
+			CL->SetDescriptorHeaps(static_cast<const UINT>(std::size(DHs)), std::data(DHs));
 
-				// SRV t0
-				CL->SetComputeRootDescriptorTable(1, GpuHandle);
-				GpuHandle.ptr += IncSize;
+			const auto IncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 
-				// UAV u0
-				CL->SetComputeRootDescriptorTable(2, GpuHandle);
-				GpuHandle.ptr += IncSize;
+			// CBV b0
+			auto GpuHandle = Heap->GetGPUDescriptorHandleForHeapStart();
+			GpuHandle.ptr += IncSize * GetXrSwapchainImageCount() * 2; // スワップチェインイメージ数 x 2 (ViewProj + World)
+			CL->SetComputeRootDescriptorTable(0, GpuHandle);
 
-				CL->ExecuteIndirect(IB.second.get(), 1, IB.first.get(), 0, nullptr, 0);
-			} DX_VERIFY(CL->Close());
-		}
-#endif
+			// SRV t0
+			GpuHandle = Heap->GetGPUDescriptorHandleForHeapStart();
+			GpuHandle.ptr += IncSize * std::size(DxConstantBuffers);
+			CL->SetComputeRootDescriptorTable(1, GpuHandle);
 
-#if false
-		auto OrtSession = DML::Init(DxDevice, DxCommandQueues[0], L"depth_anything_v2_vits.onnx");
-		DML::Run(OrtSession, 
-			DxUnorderedAccessBuffers[0], { 1, 3, DmlWidth, DmlHeight },
-			DxUnorderedAccessBuffers[1], { 1, DmlWidth, DmlHeight });
-#endif
+			// UAV u0
+			GpuHandle = Heap->GetGPUDescriptorHandleForHeapStart();
+			GpuHandle.ptr += IncSize * (std::size(DxConstantBuffers) + std::size(DxTextures));
+			CL->SetComputeRootDescriptorTable(2, GpuHandle);
 
-#if false
-		// 後処理
-		{
-			// [2]
-			const auto PS = DxPipelineStates[2].get();
+			CL->ExecuteIndirect(IB.second.get(), 1, IB.first.get(), 0, nullptr, 0);
+		} DX_VERIFY(CL->Close());
+	}
+	// 深度推定後処理
+	void DmlPostProcess()
+	{
+		const auto CA = DxCommandAllocators[1].get();
+		const auto CL = DxCommandLists[GetXrSwapchainImageCount()].get();
+		const auto RS = DxRootSignatures[1].get();
+		const auto& IB = DxIndirectBuffers[1];
 
-			DX_VERIFY(CL->Reset(CA, PS)); {
-				CL->SetComputeRootSignature(RS);
-				CL->SetPipelineState(PS);
+		//{
+		//	BYTE* Mapped;
+		//	DX_VERIFY(ConstantBuffer_Compute.Post->Map(0, nullptr, reinterpret_cast<void**>(&Mapped))); {
+		//		auto Post = reinterpret_cast<PostProcess*>(Mapped);
+		//		Post->Width = static_cast<const uint32_t>(DmlOutputShape[1]);
+		//		Post->Height = static_cast<const uint32_t>(DmlOutputShape[2]);
+		//		Post->MinVal = 0;
+		//		Post->MaxVal = 1;
+		//		Post->InvertDepth = 0;
+		//		Post->Normalize = 0;
+		//	} ConstantBuffer_Compute.Post->Unmap(0, nullptr);
+		//}
 
-				auto& Heap = DxCbvSrvUavHeaps[0];
-				const std::array DHs = { Heap.get() };
-				CL->SetDescriptorHeaps(static_cast<const UINT>(std::size(DHs)), std::data(DHs));
+		// [2]
+		const auto PS = DxPipelineStates[2].get();
 
-				const auto IncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+		DX_VERIFY(CL->Reset(CA, PS)); {
+			CL->SetComputeRootSignature(RS);
+			CL->SetPipelineState(PS);
 
-				auto GpuHandle = Heap->GetGPUDescriptorHandleForHeapStart();
-				GpuHandle.ptr += IncSize * std::size(DxCommandLists) * 2 + 1; // コマンドリスト数 x 2 (ViewProj + World)
-				// CBV b0
-				CL->SetComputeRootDescriptorTable(0, GpuHandle);
-				GpuHandle.ptr += IncSize;
+			auto& Heap = DxCbvSrvUavHeaps[0];
+			const std::array DHs = { Heap.get() };
+			CL->SetDescriptorHeaps(static_cast<const UINT>(std::size(DHs)), std::data(DHs));
 
-				// SRV t0
-				CL->SetComputeRootDescriptorTable(1, GpuHandle);
-				GpuHandle.ptr += IncSize;
+			const auto IncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 
-				// UAV u0
-				CL->SetComputeRootDescriptorTable(2, GpuHandle);
-				GpuHandle.ptr += IncSize;
+			// CBV b0
+			auto GpuHandle = Heap->GetGPUDescriptorHandleForHeapStart();
+			GpuHandle.ptr += IncSize * (GetXrSwapchainImageCount() * 2 + 1); // スワップチェインイメージ数 x 2 (ViewProj + World) + 1
+			CL->SetComputeRootDescriptorTable(0, GpuHandle);
 
-				CL->ExecuteIndirect(IB.second.get(), 1, IB.first.get(), 0, nullptr, 0);
-			} DX_VERIFY(CL->Close());
-		}
-#endif
+			// SRV t0
+			GpuHandle = Heap->GetGPUDescriptorHandleForHeapStart();
+			GpuHandle.ptr += IncSize * std::size(DxConstantBuffers)/*+ 1*/;
+			CL->SetComputeRootDescriptorTable(1, GpuHandle);
+
+			// UAV u0
+			GpuHandle = Heap->GetGPUDescriptorHandleForHeapStart();
+			GpuHandle.ptr += IncSize * (std::size(DxConstantBuffers) + std::size(DxTextures) + 1);
+			CL->SetComputeRootDescriptorTable(2, GpuHandle);
+
+			CL->ExecuteIndirect(IB.second.get(), 1, IB.first.get(), 0, nullptr, 0);
+		} DX_VERIFY(CL->Close());
 	}
 };

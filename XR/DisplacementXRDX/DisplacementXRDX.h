@@ -154,6 +154,8 @@ public:
 		{
 			DX_VERIFY(CreateDDSTextureFromFile(DxDevice.get(), UploadDisp, std::data((BasePath / "Rocks007_2K_Displacement.dds").wstring()), DxTextures.emplace_back().put()));
 		}
+		// ピクセルシェーダから参照するリソースではないので、リソースステートを変更する必要がある
+		UploadDisp.Transition(DxTextures.back().get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 		auto FinishDisp = UploadDisp.End(DxCommandQueues[0].get());
 
 		// [1] カラーテクスチャ

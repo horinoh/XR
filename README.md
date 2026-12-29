@@ -25,7 +25,7 @@
 - ソリューション右クリック - Manage NuGetPackages for... - 
 Microsoft.ML.OnnxRuntime.DirectML をインストール
 - プロジェクト右クリック - Properties - DirectML NuGet - Disable Debug Layer Copy を Debug では No、Release では Yes にしておく
-- .onnx は https://github.com/fabio-sim/Depth-Anything-ONNX/releases からダウンロードする
+- depth_anything_v2_vits.onnx は [ここ](https://github.com/fabio-sim/Depth-Anything-ONNX/releases) からダウンロードして配置しておく
 
 # 素材
 - https://ambientcg.com/

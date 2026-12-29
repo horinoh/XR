@@ -40,16 +40,9 @@ protected:
 
 public:
 	virtual void CreateDxCommandList() override {
-		auto& CA = DxCommandAllocators.emplace_back();
-		DX_VERIFY(DxDevice->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, __uuidof(CA), CA.put_void()));
-
-		for (UINT i = 0; i < static_cast<const UINT>(std::size(XrImages[0])); ++i) {
-			auto& CL = DxCommandLists.emplace_back();
-			DX_VERIFY(DxDevice->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, CA.get(), nullptr, __uuidof(CL), CL.put_void()));
-			DX_VERIFY(CL->Close());
-		}
+		CreateDxCommandListType(D3D12_COMMAND_LIST_TYPE_DIRECT, static_cast<const UINT>(GetXrSwapchainImageCount()));
 	}
-
+	
 	virtual void CreateDxGeometry() override {
 		// インダイレクトバッファ
 		constexpr D3D12_DRAW_ARGUMENTS DA = {
@@ -99,7 +92,7 @@ public:
 	}
 
 	virtual void CreateDxConstantBuffer() override {
-		ConstantBuffers.resize(std::size(DxCommandLists));
+		ConstantBuffers.resize(GetXrSwapchainImageCount());
 		for (auto& i : ConstantBuffers) {
 			// フレーム毎 b0 (ViewProj) ... 要 256 バイトアライメント
 			const std::array ViewProjs = { DirectX::XMMatrixIdentity(), DirectX::XMMatrixIdentity() }; // 左右分 2 つ
@@ -138,7 +131,7 @@ public:
 		// RTV デスクリプタヒープ
 		const D3D12_DESCRIPTOR_HEAP_DESC RtvDesc = {
 			.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV,
-			.NumDescriptors = static_cast<const UINT>(std::size(XrImages[0])),
+			.NumDescriptors = static_cast<const UINT>(GetXrSwapchainImageCount()),
 			.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE,
 			.NodeMask = 0
 		};
@@ -250,23 +243,24 @@ public:
 	}
 
 	virtual void Init() {
-		OpenXR::CreateXrInstance();
+		CreateXrInstance();
 
-		DX::CreateDxDevice();
-		DX::CreateDxCommandQueue();
+		CreateDxDevice();
+		CreateDxCommandQueue();
 		
-		DX::CreateDxFence();
+		CreateDxFence();
 
 #if defined(XR_USE_GRAPHICS_API_D3D12)
-		OpenXR::CreateSession(DX::DxDevice.get(), DX::DxCommandQueues[0].get());
+		CreateXrSession(DX::DxDevice.get(), DX::DxCommandQueues[0].get());
 #endif
-		SRD::EnumerateSrdDevice();
+		EnumerateSrdDevice();
+		EnumerateSrdPanelSpecs();
 
-		OpenXR::CreateXrReferenceSpace();
-		OpenXR::CreateXrViews();
+		CreateXrReferenceSpace();
+		CreateXrViews();
 
-		OpenXR::CreateXrSwapchain(DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, DXGI_FORMAT_D32_FLOAT);
-		OpenXR::GetXrSwapchainImage();
+		CreateXrSwapchain(DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, DXGI_FORMAT_D32_FLOAT);
+		GetXrSwapchainImage();
 
 		CreateDxCommandList();
 
@@ -274,6 +268,7 @@ public:
 
 		CreateDxConstantBuffer();
 		CreateDxTexture();
+		CreateDxUnorderedAccessBuffer();
 
 		CreateDxRootSignature();
 
@@ -285,11 +280,11 @@ public:
 
 		CreateDxViewport();
 
-		for (auto i = 0; i < std::size(DxCommandLists); ++i) {
+		for (auto i = 0; i < GetXrSwapchainImageCount(); ++i) {
 			PopulateDxCommandList(i);
 		}
 
-		OpenXR::BeginXrSession();
+		BeginXrSession();
 	}
 
 	virtual void DrawXr(const uint32_t Index) override {
@@ -300,21 +295,19 @@ public:
 			BYTE* Mapped;
 			DX_VERIFY(ViewProj->Map(0, nullptr, reinterpret_cast<void**>(&Mapped))); {
 				auto Mat = reinterpret_cast<DirectX::XMMATRIX*>(Mapped);
-				//const auto PrjL = GetProjectionMatrix(XrViews[0]);
-				//const auto PrjR = GetProjectionMatrix(XrViews[1]);
-				//const auto ViewL = GetViewMatrix(XrViews[0]);
-				//const auto ViewR = GetViewMatrix(XrViews[1]);
-				//Mat[0] = GetViewProjectionMatrix(XrViews[0]);
-				//Mat[1] = GetViewProjectionMatrix(XrViews[1]);
-				Mat[0] = DirectX::XMMatrixMultiply(GetViewProjectionMatrix(XrViews[0]), DirectX::XMMatrixScaling(0.1f, 0.1f, 0.1f));
-				Mat[1] = DirectX::XMMatrixMultiply(GetViewProjectionMatrix(XrViews[1]), DirectX::XMMatrixScaling(0.1f, 0.1f, 0.1f));
 
-#if true
-				// とりあえず無難な表示
-				const auto View = DirectX::XMMatrixLookAtRH(DirectX::XMVectorSet(0, 0, 1, 0), DirectX::XMVectorZero(), DirectX::XMVectorSet(0, 1, 0, 0));
-				const auto Proj = DirectX::XMMatrixPerspectiveFovRH(DirectX::XMConvertToRadians(90.0f), 1.0f, 0.1f, 100.0f);
-				Mat[0] = DirectX::XMMatrixMultiply(View, Proj);
-				Mat[1] = DirectX::XMMatrixMultiply(View, Proj);
+				const auto Scale = DirectX::XMMatrixScaling(0.1f, 0.1f, 0.1f);
+				Mat[0] = DirectX::XMMatrixMultiply(GetViewProjectionMatrix(XrViews[0]), Scale);
+				Mat[1] = DirectX::XMMatrixMultiply(GetViewProjectionMatrix(XrViews[1]), Scale);
+
+#ifdef  _DEBUG
+				// デバイスが見つからない場合は無難な View, Proj にしておく (デバイスが見つからない場合は 1、見つかった場合には 2 以上となる)
+				if (std::size(SrdDeviceInfos) < 2) {
+					const auto View = DirectX::XMMatrixLookAtRH(DirectX::XMVectorSet(0, 0, 1, 0), DirectX::XMVectorZero(), DirectX::XMVectorSet(0, 1, 0, 0));
+					const auto Proj = DirectX::XMMatrixPerspectiveFovRH(DirectX::XMConvertToRadians(90.0f), 1.0f, 0.1f, 100.0f);
+					Mat[0] = DirectX::XMMatrixMultiply(View, Proj);
+					Mat[1] = DirectX::XMMatrixMultiply(View, Proj);
+				}
 #endif
 			} ViewProj->Unmap(0, nullptr);
 		}
@@ -330,16 +323,16 @@ public:
 			} World->Unmap(0, nullptr);
 		}
 
-		DX::WaitForDxFence(DxCommandQueues[0].get(), DxFence.get());
-		DX::SubmitDxCommand(Index);
+		WaitForDxFence(DxCommandQueues[0].get(), DxFence.get());
+		SubmitDxCommand(Index);
 	}
 
 	virtual void Update() {
 		PollXrEvent();
 
-		// SRD 連携
+		// SRD 連携 #TODO
 		constexpr auto ViewSpaceScale = 15.0f;
-		const auto ScalingMode = !std::empty(SRD::SrdPanelSpecs) && true;
+		const auto ScalingMode = !std::empty(SRD::SrdPanelSpecs) && false;
 		const auto ScaleFactor = ScalingMode ? SRD::SrdPanelSpecs[static_cast<std::size_t>(SRD::SrdPanelIndex)].width / SRD::SrdPanelSpecs[0].width : 1.0f;
 		sony::openxr::extension::SetViewSpaceScale(XrSession, ViewSpaceScale / ScaleFactor);
 
@@ -347,9 +340,9 @@ public:
 	}
 
 	virtual void Destroy() {
-		OpenXR::EndXrSession();
-		OpenXR::DestroyXr();
-		DX::DestroyDx();
+		EndXrSession();
+		DestroyXr();
+		DestroyDx();
 	}
 	virtual void ReCreate() {
 		Destroy();
