@@ -137,12 +137,12 @@ public:
 				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(PerFrame_CBVs), .pDescriptorRanges = std::data(PerFrame_CBVs) }),
 				.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX
 			}),
-				// オブジェクト毎 b1 (World)
-				D3D12_ROOT_PARAMETER1({
-					.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
-					.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(PerObject_CBVs), .pDescriptorRanges = std::data(PerObject_CBVs) }),
-					.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX
-				}),
+			// オブジェクト毎 b1 (World)
+			D3D12_ROOT_PARAMETER1({
+				.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+				.DescriptorTable = D3D12_ROOT_DESCRIPTOR_TABLE1({ .NumDescriptorRanges = std::size(PerObject_CBVs), .pDescriptorRanges = std::data(PerObject_CBVs) }),
+				.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX
+			}),
 		};
 
 		// スタティックサンプラ
@@ -217,7 +217,7 @@ public:
 			.StencilFunc = D3D12_COMPARISON_FUNC_ALWAYS
 		};
 		const D3D12_DEPTH_STENCIL_DESC DSD = {
-			.DepthEnable = HasDepth(), .DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL, .DepthFunc = D3D12_COMPARISON_FUNC_LESS,
+			.DepthEnable = TRUE, .DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL, .DepthFunc = D3D12_COMPARISON_FUNC_LESS,
 			.StencilEnable = FALSE, .StencilReadMask = D3D12_DEFAULT_STENCIL_READ_MASK, .StencilWriteMask = D3D12_DEFAULT_STENCIL_WRITE_MASK,
 			.FrontFace = DSOD, .BackFace = DSOD
 		};
@@ -236,9 +236,6 @@ public:
 
 		// レンダーターゲットフォーマット
 		const std::array RTVFormats = { static_cast<const DXGI_FORMAT>(XrSwapchainFormat) };
-
-		// デプスステンシルフォーマット
-		const auto DSVFormat = DSD.DepthEnable ? static_cast<const DXGI_FORMAT>(XrDepthSwapchainFormat) : DXGI_FORMAT_UNKNOWN;
 
 		D3D12_GRAPHICS_PIPELINE_STATE_DESC GPSD = {
 			.pRootSignature = RS,
@@ -260,7 +257,7 @@ public:
 			.IBStripCutValue = D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_DISABLED,
 			.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
 			.NumRenderTargets = static_cast<const UINT>(std::size(RTVFormats)), .RTVFormats = {},
-			.DSVFormat = DSVFormat,
+			.DSVFormat = DepthFormat,
 			.SampleDesc = DXGI_SAMPLE_DESC({ .Count = 1, .Quality = 0 }),
 			.NodeMask = 0,
 			.CachedPSO = D3D12_CACHED_PIPELINE_STATE({ .pCachedBlob = nullptr, .CachedBlobSizeInBytes = 0 }),
@@ -311,29 +308,20 @@ public:
 			const auto RtvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
 			RtvHandle.ptr += RtvIncSize * i;
 
-			if (HasDepth()) {
-				// DSV ハンドル
-				auto& DsvHeap = DxDsvHeaps[0];
-				auto DsvHandle = DsvHeap->GetCPUDescriptorHandleForHeapStart();
+			// DSV ハンドル
+			auto& DsvHeap = DxDsvHeaps[0];
+			auto DsvHandle = DsvHeap->GetCPUDescriptorHandleForHeapStart();
+			const auto DsvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+			DsvHandle.ptr += DsvIncSize * i;
 
-				// レンダーターゲット (RTV, DSV)
-				const std::array RTCHs = { RtvHandle };
-				CL->OMSetRenderTargets(static_cast<const UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, &DsvHandle);
+			// レンダーターゲット (RTV, DSV)
+			const std::array RTCHs = { RtvHandle };
+			CL->OMSetRenderTargets(static_cast<const UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, &DsvHandle);
 
-				// クリア (RTV, DSV)
-				constexpr std::array<D3D12_RECT, 0> Rects = {};
-				CL->ClearRenderTargetView(RtvHandle, DirectX::Colors::SkyBlue, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
-				CL->ClearDepthStencilView(DsvHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
-			}
-			else {
-				// レンダーターゲット (RTV)
-				const std::array RTCHs = { RtvHandle };
-				CL->OMSetRenderTargets(static_cast<const UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, nullptr);
-
-				// クリア (RTV)
-				constexpr std::array<D3D12_RECT, 0> Rects = {};
-				CL->ClearRenderTargetView(RtvHandle, DirectX::Colors::SkyBlue, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
-			}
+			// クリア (RTV, DSV)
+			constexpr std::array<D3D12_RECT, 0> Rects = {};
+			CL->ClearRenderTargetView(RtvHandle, DirectX::Colors::SkyBlue, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
+			CL->ClearDepthStencilView(DsvHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, static_cast<const UINT>(std::size(Rects)), std::data(Rects));
 
 			// 描画コマンド発行
 			{

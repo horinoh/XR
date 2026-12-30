@@ -36,7 +36,7 @@ public:
 		RtDevice = Inspect.as<winrt::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice>();
 	}
 
-	bool Start(winrt::Windows::Graphics::Capture::GraphicsCaptureItem CaptureItem, const OnCaptureCallback& OnCap) {
+	bool CpStart(winrt::Windows::Graphics::Capture::GraphicsCaptureItem CaptureItem, const OnCaptureCallback& OnCap) {
 		OnCapture = OnCap;
 		if (CaptureItem != nullptr) {
 			const auto Size = CaptureItem.Size();
@@ -72,10 +72,10 @@ public:
 			co_return;
 		}
 
-		Start(Item, OnCap);
+		CpStart(Item, OnCap);
 	}
 
-	void Stop() {
+	void CpStop() {
 		Revoker.revoke();
 		if (CaptureSession != nullptr) {
 			CaptureSession.Close();

@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "Win.h"
 
@@ -38,6 +38,11 @@ MAKE_TO_STRING(XrSessionState)
 class OpenXR
 {
 public:	
+	OpenXR() 
+#ifdef PERFORMANCE_COUNTER
+		: PerfCounter("[PerformanceCounter]")
+#endif
+	{}
 	virtual void CreateXrInstance();
 
 #if defined(XR_USE_GRAPHICS_API_D3D12)
@@ -50,16 +55,19 @@ public:
 
 	virtual void CreateXrViews();
 
-	virtual void CreateXrSwapchain(const int64_t PreferredFormat, const int64_t PreferredDepthFormat);
+	virtual void CreateXrSwapchain(const int64_t PreferredFormat);
 #if defined(XR_USE_GRAPHICS_API_D3D12)
-	virtual void CreateXrSwapchain(const DXGI_FORMAT PreferredFormat, const DXGI_FORMAT PreferredDepthFormat) {
-		CreateXrSwapchain(static_cast<int64_t>(PreferredFormat), static_cast<int64_t>(PreferredDepthFormat));
+	virtual void CreateXrSwapchain(const DXGI_FORMAT PreferredFormat) {
+		CreateXrSwapchain(static_cast<int64_t>(PreferredFormat));
 	}
 #elif defined(XR_USE_GRAPHICS_API_VULKAN)
-	virtual void CreateXrSwapchain(const VkFormat PreferredFormat, const VkFormat PreferredDepthFormat) {
-		CreateXrSwapchain(static_cast<int64_t>(PreferredFormat), static_cast<int64_t>(PreferredDepthFormat));
+	virtual void CreateXrSwapchain(const VkFormat PreferredFormat) {
+		CreateXrSwapchain(static_cast<int64_t>(PreferredFormat));
 	}
 #endif
+	// スワップチェインの深度フォーマットが取れない場合に自前で作成する用
+	virtual void CreateXrDepthImages() {}
+
 	virtual void GetXrSwapchainImage();
 	size_t GetXrSwapchainImageCount(const size_t i = 0) const { return std::size(XrImages[i]); }
 
@@ -88,7 +96,13 @@ public:
 	virtual void BeginXrFrame();
 	virtual void EndXrFrame();
 
-	virtual void DrawXr(const uint32_t Index) {}
+	// スワップチェインイメージの利用可能待ち
+	virtual void WaitSwapchainXr(const uint32_t Index);
+	// 描画コマンドの発行
+	virtual void SubmitDrawCommandXr(const uint32_t Index) {}
+	// 描画コマンドの完了待ち
+	virtual void WaitDrawCommandXr() {}
+
 	virtual bool IsXrSessionRunning() {
 		switch (XrSessionState) {
 		//case XR_SESSION_STATE_READY:
@@ -102,8 +116,6 @@ public:
 	virtual void UpdateXr();
 
 	virtual void DestroyXr();
-
-	bool HasDepth() const { return XrDepthSwapchainFormat != -1; }
 
 protected:
 	XrInstance XrInstance = XR_NULL_HANDLE;
@@ -124,11 +136,13 @@ protected:
 	std::vector<XrSwapchain> XrSwapchains;
 	int64_t XrSwapchainFormat = -1;
 	std::vector<XrSwapchain> XrDepthSwapchains;
-	int64_t XrDepthSwapchainFormat = -1;
+	//int64_t XrDepthSwapchainFormat = -1;
 #if defined(XR_USE_GRAPHICS_API_D3D12)
+	DXGI_FORMAT DepthFormat = DXGI_FORMAT_D24_UNORM_S8_UINT;
 	std::vector<std::vector<XrSwapchainImageD3D12KHR>> XrImages;
 	std::vector<std::vector<XrSwapchainImageD3D12KHR>> XrDepthImages;
 #elif defined(XR_USE_GRAPHICS_API_VULKAN)
+	VkFormat DepthFormat = VK_FORMAT_D24_UNORM_S8_UINT;
 	std::vector<std::vector<XrSwapchainImageVulkanKHR>> XrImages;
 	std::vector<std::vector<XrSwapchainImageVulkanKHR>> XrDepthImages;
 #endif
@@ -138,4 +152,8 @@ protected:
 		.type = XR_TYPE_FRAME_STATE,
 		.next = XR_NULL_HANDLE,
 	};
+
+#ifdef PERFORMANCE_COUNTER
+	PerformanceCounter PerfCounter;
+#endif
 };

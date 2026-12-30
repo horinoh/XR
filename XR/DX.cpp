@@ -9,7 +9,7 @@
 #endif
 
 void DX::CreateDxResource(ID3D12Resource** Resource,
-	const D3D12_RESOURCE_DIMENSION Dimension, const UINT64 Width, const UINT Height, const DXGI_FORMAT Format, const D3D12_RESOURCE_FLAGS Flags, 
+	const D3D12_RESOURCE_DIMENSION Dimension, const UINT64 Width, const UINT Height, const DXGI_FORMAT Format, const D3D12_TEXTURE_LAYOUT Layout, const D3D12_RESOURCE_FLAGS Flags,
 	const D3D12_HEAP_TYPE HeapType, 
 	const D3D12_RESOURCE_STATES ResState, const void* Source)
 {
@@ -20,7 +20,7 @@ void DX::CreateDxResource(ID3D12Resource** Resource,
 		.DepthOrArraySize = 1, .MipLevels = 1,
 		.Format = Format,
 		.SampleDesc = DXGI_SAMPLE_DESC({ .Count = 1, .Quality = 0 }),
-		.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+		.Layout = Layout,
 		.Flags = Flags
 	};
 	const D3D12_HEAP_PROPERTIES HP = {
@@ -37,6 +37,29 @@ void DX::CreateDxResource(ID3D12Resource** Resource,
 			std::memcpy(Mapped, Source, Width);
 		} (*Resource)->Unmap(0, nullptr);
 	}
+}
+void DX::CreateDxResource(ID3D12Resource** Resource,
+	const D3D12_RESOURCE_DIMENSION Dimension, const UINT64 Width, const UINT Height, const D3D12_CLEAR_VALUE& ClearValue, const D3D12_TEXTURE_LAYOUT Layout, const D3D12_RESOURCE_FLAGS Flags,
+	const D3D12_HEAP_TYPE HeapType,
+	const D3D12_RESOURCE_STATES ResState) 
+{
+	const D3D12_RESOURCE_DESC RD = {
+		.Dimension = Dimension,
+		.Alignment = 0,
+		.Width = Width, .Height = Height,
+		.DepthOrArraySize = 1, .MipLevels = 1,
+		.Format = ClearValue.Format,
+		.SampleDesc = DXGI_SAMPLE_DESC({ .Count = 1, .Quality = 0 }),
+		.Layout = Layout,
+		.Flags = Flags
+	};
+	const D3D12_HEAP_PROPERTIES HP = {
+		.Type = HeapType,
+		.CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN,
+		.MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN,
+		.CreationNodeMask = 0, .VisibleNodeMask = 0
+	};
+	DX_VERIFY(DxDevice->CreateCommittedResource(&HP, D3D12_HEAP_FLAG_NONE, &RD, ResState, &ClearValue, IID_PPV_ARGS(Resource)));
 }
 
 void DX::CreateDxDevice()
@@ -120,58 +143,79 @@ void DX::DestroyDx()
 		i = nullptr;
 	}
 	DxCbvSrvUavHeaps.clear();
+	
 	for (auto& i : DxDsvHeaps) {
 		i = nullptr;
 	}
 	DxDsvHeaps.clear();
+	
 	for (auto& i : DxRtvHeaps) {
 		i = nullptr;
 	}
 	DxRtvHeaps.clear();
+	
 	for (auto& i : DxPipelineStates) {
 		i = nullptr;
 	}
 	DxPipelineStates.clear();
+	
 	for (auto& i : DxRootSignatures) {
 		i = nullptr;
 	}
 	DxRootSignatures.clear();
+	
 	for (auto& i : DxUnorderedAccessBuffers) {
 		i = nullptr;
 	}
 	DxUnorderedAccessBuffers.clear();
+	
 	DxStaticSamplerDescs.clear();
+	
 	for (auto& i : DxTextures) {
 		i = nullptr;
 	}
 	DxTextures.clear();
+	
 	for (auto& i : DxConstantBuffers) {
 		i = nullptr;
 	}
 	DxConstantBuffers.clear();
+	
 	DxScissorRects.clear();
 	DxViewports.clear();
+	
 	for (auto& i : DxIndirectBuffers) {
 		i.first = nullptr;
 	}
 	DxIndirectBuffers.clear();
+	
 	for (auto& i : DxIndexBuffers) {
 		i.first = nullptr;
 	}
 	DxIndexBuffers.clear();
+
 	for (auto& i : DxVertexBuffers) {
 		i.first = nullptr;
 	}
 	DxVertexBuffers.clear();
+	
 	for (auto& i : DxCommandLists) {
 		i = nullptr;
 	}
 	DxCommandLists.clear();
+	
 	for (auto& i : DxCommandAllocators) {
 		i = nullptr;
 	}
 	DxCommandAllocators.clear();
+	
 	DxFence = nullptr;
+
+	for (auto& i : DxDepthImages) {
+		i = nullptr;
+	}
+	DxDepthImages.clear();
+
 	for(auto& i : DxCommandQueues){
 		i = nullptr;
 	}

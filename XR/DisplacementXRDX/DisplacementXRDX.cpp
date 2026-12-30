@@ -190,7 +190,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
     case WM_DESTROY:
 #pragma region ADD
     {
-        Inst->DestroyXr();
+        Inst->Destroy();
         delete Inst;
     }
 #pragma endregion

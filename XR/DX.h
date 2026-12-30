@@ -29,33 +29,43 @@ public:
 	static constexpr size_t RoundUp256(const size_t Size) { return (Size + 0xff) & ~0xff; }
 private:
 	void CreateDxResource(ID3D12Resource** Resource, 
-		const D3D12_RESOURCE_DIMENSION Dimension, const UINT64 Width, const UINT Height, const DXGI_FORMAT Format, const D3D12_RESOURCE_FLAGS Flags, 
+		const D3D12_RESOURCE_DIMENSION Dimension, const UINT64 Width, const UINT Height, const DXGI_FORMAT Format, const D3D12_TEXTURE_LAYOUT Layout, const D3D12_RESOURCE_FLAGS Flags,
 		const D3D12_HEAP_TYPE HeapType, 
 		const D3D12_RESOURCE_STATES ResState, const void* Source = nullptr);
+	void CreateDxResource(ID3D12Resource** Resource,
+		const D3D12_RESOURCE_DIMENSION Dimension, const UINT64 Width, const UINT Height, const D3D12_CLEAR_VALUE& ClearValue, const D3D12_TEXTURE_LAYOUT Layout, const D3D12_RESOURCE_FLAGS Flags,
+		const D3D12_HEAP_TYPE HeapType,
+		const D3D12_RESOURCE_STATES ResState);
 
 public:
 	void CreateDxDefaultResource(ID3D12Resource** Resource, const UINT Size) {
 		CreateDxResource(Resource, 
-			D3D12_RESOURCE_DIMENSION_BUFFER, Size, 1, DXGI_FORMAT_UNKNOWN, D3D12_RESOURCE_FLAG_NONE, 
+			D3D12_RESOURCE_DIMENSION_BUFFER, Size, 1, DXGI_FORMAT_UNKNOWN, D3D12_TEXTURE_LAYOUT_ROW_MAJOR, D3D12_RESOURCE_FLAG_NONE,
 			D3D12_HEAP_TYPE_DEFAULT, 
 			D3D12_RESOURCE_STATE_COMMON);
 	}
+	void CreateDepthResource(ID3D12Resource** Resource, const UINT64 Width, const UINT Height, const D3D12_CLEAR_VALUE& CV) {
+		CreateDxResource(Resource,
+			D3D12_RESOURCE_DIMENSION_TEXTURE2D, Width, Height, CV, D3D12_TEXTURE_LAYOUT_UNKNOWN, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL,
+			D3D12_HEAP_TYPE_DEFAULT,
+			D3D12_RESOURCE_STATE_DEPTH_WRITE);
+	}
 	void CreateDxUploadResource(ID3D12Resource** Resource, const UINT Size, const void* Source = nullptr) {
 		CreateDxResource(Resource, 
-			D3D12_RESOURCE_DIMENSION_BUFFER, Size, 1, DXGI_FORMAT_UNKNOWN, D3D12_RESOURCE_FLAG_NONE,
+			D3D12_RESOURCE_DIMENSION_BUFFER, Size, 1, DXGI_FORMAT_UNKNOWN, D3D12_TEXTURE_LAYOUT_ROW_MAJOR, D3D12_RESOURCE_FLAG_NONE,
 			D3D12_HEAP_TYPE_UPLOAD, 
 			D3D12_RESOURCE_STATE_GENERIC_READ, 
 			Source);
 	}
 	void CreateDxUnorderdAccessResource(ID3D12Resource** Resource, const UINT64 Size) {
 		CreateDxResource(Resource, 
-			D3D12_RESOURCE_DIMENSION_BUFFER, Size, 1, DXGI_FORMAT_UNKNOWN, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, 
+			D3D12_RESOURCE_DIMENSION_BUFFER, Size, 1, DXGI_FORMAT_UNKNOWN, D3D12_TEXTURE_LAYOUT_ROW_MAJOR, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
 			D3D12_HEAP_TYPE_DEFAULT, 
 			D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 	}
 	void CreateDxUnorderdAccessResource(ID3D12Resource** Resource, const UINT64 Width, const UINT Height, const DXGI_FORMAT Format) {
 		CreateDxResource(Resource, 
-			D3D12_RESOURCE_DIMENSION_TEXTURE2D, Width, Height, Format, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+			D3D12_RESOURCE_DIMENSION_TEXTURE2D, Width, Height, Format, D3D12_TEXTURE_LAYOUT_ROW_MAJOR, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
 			D3D12_HEAP_TYPE_DEFAULT, 
 			D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 	}
@@ -121,6 +131,8 @@ protected:
 	winrt::com_ptr<IDXGIAdapter1> DxAdapter;
 	winrt::com_ptr<ID3D12Device5> DxDevice;
 	std::vector<winrt::com_ptr<ID3D12CommandQueue>> DxCommandQueues;
+
+	std::vector<winrt::com_ptr<ID3D12Resource>> DxDepthImages;
 
 	winrt::com_ptr<ID3D12Fence> DxFence;
 

@@ -39,6 +39,21 @@ protected:
 	std::vector<ConstantBuffer> ConstantBuffers;
 
 public:
+	virtual void CreateXrDepthImages() override {
+		auto Width = std::ranges::fold_left(XrConfigurationViews, 0, [](uint32_t sum, const XrViewConfigurationView& rhs) { return sum + rhs.recommendedImageRectWidth; });
+		auto Height = XrConfigurationViews[0].recommendedImageRectHeight;
+
+		constexpr auto ClearValue = D3D12_CLEAR_VALUE({ 
+			.Format = DXGI_FORMAT_D24_UNORM_S8_UINT, 
+			.DepthStencil = D3D12_DEPTH_STENCIL_VALUE({ .Depth = 1.0f, .Stencil = 0 })
+		});
+
+		for (auto i = 0; i < GetXrSwapchainImageCount(); ++i) {
+			auto& DepthImage = DxDepthImages.emplace_back();
+			CreateDepthResource(DepthImage.put(), Width, Height, ClearValue);
+		}
+	}
+
 	virtual void CreateDxCommandList() override {
 		CreateDxCommandListType(D3D12_COMMAND_LIST_TYPE_DIRECT, static_cast<const UINT>(GetXrSwapchainImageCount()));
 	}
@@ -139,16 +154,14 @@ public:
 		DX_VERIFY(DxDevice->CreateDescriptorHeap(&RtvDesc, __uuidof(RtvHeap), RtvHeap.put_void()));
 
 		// DSV デスクリプタヒープ
-		if (HasDepth()) {
-			constexpr D3D12_DESCRIPTOR_HEAP_DESC DsvDesc = {
-				.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV,
-				.NumDescriptors = 1,
-				.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE,
-				.NodeMask = 0
-			};
-			auto& DsvHeap = DxDsvHeaps.emplace_back();
-			DX_VERIFY(DxDevice->CreateDescriptorHeap(&DsvDesc, __uuidof(DsvHeap), DsvHeap.put_void()));
-		}
+		const D3D12_DESCRIPTOR_HEAP_DESC DsvDesc = {
+			.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV,
+			.NumDescriptors = static_cast<const UINT>(GetXrSwapchainImageCount()),
+			.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE,
+			.NodeMask = 0
+		};
+		auto& DsvHeap = DxDsvHeaps.emplace_back();
+		DX_VERIFY(DxDevice->CreateDescriptorHeap(&DsvDesc, __uuidof(DsvHeap), DsvHeap.put_void()));
 	}
 	virtual void CreateDxDescriptorHeap_CbvSrvUav() {
 		// デスクリプタヒープ
@@ -190,16 +203,26 @@ public:
 		}
 
 		// DSV ターゲットビュー
-		if (HasDepth()) {
-			const auto DsvDesc = D3D12_DEPTH_STENCIL_VIEW_DESC({
-				.Format = static_cast<DXGI_FORMAT>(XrDepthSwapchainFormat),
+		const auto DsvDesc = D3D12_DEPTH_STENCIL_VIEW_DESC({
+				.Format = DepthFormat,
 				.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D,
 				.Flags = D3D12_DSV_FLAG_NONE,
 				.Texture2D = D3D12_TEX2D_DSV({ .MipSlice = 0 })
-				});
-			auto& DsvHeap = DxDsvHeaps[0];
-			auto DsvHandle = DsvHeap->GetCPUDescriptorHandleForHeapStart();
-			DxDevice->CreateDepthStencilView(XrDepthImages[0][0].texture, &DsvDesc, DsvHandle);
+			});
+		auto& DsvHeap = DxDsvHeaps[0];
+		auto DsvHandle = DsvHeap->GetCPUDescriptorHandleForHeapStart();
+		const auto DsvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+		if (!std::empty(XrDepthSwapchains)) {
+			for (auto& i : XrDepthImages[0]) {
+				DxDevice->CreateDepthStencilView(i.texture, &DsvDesc, DsvHandle);
+				DsvHandle.ptr += DsvIncSize;
+			}
+		}
+		else {
+			for(auto& i : DxDepthImages) {
+				DxDevice->CreateDepthStencilView(i.get(), &DsvDesc, DsvHandle);
+				DsvHandle.ptr += DsvIncSize;
+			}
 		}
 	}
 	virtual void CreateDxTargetView() override {
@@ -213,30 +236,24 @@ public:
 			// ビューポート、シザー
 			CL->RSSetViewports(static_cast<UINT>(std::size(DxViewports)), std::data(DxViewports));
 			CL->RSSetScissorRects(static_cast<UINT>(std::size(DxScissorRects)), std::data(DxScissorRects));
-	
+
 			// RTV ハンドル
 			auto& RtvHeap = DxRtvHeaps[0];
 			auto RtvHandle = RtvHeap->GetCPUDescriptorHandleForHeapStart();
 			const auto RtvIncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
 			RtvHandle.ptr += RtvIncSize * i;
 
-			if (HasDepth()) {
-				// DSV ハンドル
-				auto& DsvHeap = DxDsvHeaps[0];
-				auto DsvHandle = DsvHeap->GetCPUDescriptorHandleForHeapStart();
+			// DSV ハンドル
+			auto& DsvHeap = DxDsvHeaps[0];
+			auto DsvHandle = DsvHeap->GetCPUDescriptorHandleForHeapStart();
 
-				// レンダーターゲット
-				const std::array RTCHs = { RtvHandle };
-				CL->OMSetRenderTargets(static_cast<UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, &DsvHandle);	
-			} else {
-				const std::array RTCHs = { RtvHandle };
-				CL->OMSetRenderTargets(static_cast<UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, nullptr);
-			}
+			// レンダーターゲット
+			const std::array RTCHs = { RtvHandle };
+			CL->OMSetRenderTargets(static_cast<UINT>(std::size(RTCHs)), std::data(RTCHs), FALSE, &DsvHandle);
 
 			// 描画コマンド発行
 			{
 				CL->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_1_CONTROL_POINT_PATCHLIST);
-
 				CL->ExecuteIndirect(DxIndirectBuffers[0].second.get(), 1, DxIndirectBuffers[0].first.get(), 0, nullptr, 0);
 			}
 		} DX_VERIFY(CL->Close());
@@ -259,7 +276,7 @@ public:
 		CreateXrReferenceSpace();
 		CreateXrViews();
 
-		CreateXrSwapchain(DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, DXGI_FORMAT_D32_FLOAT);
+		CreateXrSwapchain(DXGI_FORMAT_B8G8R8A8_UNORM_SRGB);
 		GetXrSwapchainImage();
 
 		CreateDxCommandList();
@@ -287,7 +304,7 @@ public:
 		BeginXrSession();
 	}
 
-	virtual void DrawXr(const uint32_t Index) override {
+	virtual void SubmitDrawCommandXr(const uint32_t Index) override {
 		// PerFrame CBV b0 (ViewProjection)
 		{
 			auto ViewProj = ConstantBuffers[Index].ViewProj;
@@ -326,17 +343,15 @@ public:
 				Mat[0] = DirectX::XMMatrixIdentity();
 			} World->Unmap(0, nullptr);
 		}
+		SubmitDxCommand(Index);
+	}
+	virtual void WaitDrawCommandXr() override {
+		// CPU でやることがあればここでやる
 
 		WaitForDxFence(DxCommandQueues[0].get(), DxFence.get());
-		SubmitDxCommand(Index);
 	}
 
 	virtual void Update() {
-#ifdef PERFORMANCE_COUNTER
-		LARGE_INTEGER Freq{}, Start{}, End{};
-		QueryPerformanceFrequency(&Freq);
-		QueryPerformanceCounter(&Start);
-#endif
 		PollXrEvent();
 
 		// SRD 連携 #TODO
@@ -346,12 +361,6 @@ public:
 		//sony::openxr::extension::SetViewSpaceScale(XrSession, ViewSpaceScale / ScaleFactor);
 
 		UpdateXr();
-
-#ifdef PERFORMANCE_COUNTER
-		QueryPerformanceCounter(&End);
-		const auto MSec = 1000.0 * static_cast<double>(End.QuadPart - Start.QuadPart) / static_cast<double>(Freq.QuadPart);
-		OutputDebugStringA(std::data(std::format("[PerformanceCounter] {:.2f} ms\n", MSec)));
-#endif
 	}
 
 	virtual void Destroy() {
