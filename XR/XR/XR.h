@@ -58,10 +58,10 @@ public:
 		PollXrEvent();
 
 		// SRD 連携 #TODO
-		constexpr auto ViewSpaceScale = 15.0f;
-		const auto ScalingMode = !std::empty(SRD::SrdPanelSpecs) && false;
-		const auto ScaleFactor = ScalingMode ? SRD::SrdPanelSpecs[static_cast<std::size_t>(SRD::SrdPanelIndex)].width / SRD::SrdPanelSpecs[0].width : 1.0f;
-		sony::openxr::extension::SetViewSpaceScale(XrSession, ViewSpaceScale / ScaleFactor);
+		//constexpr auto ViewSpaceScale = 15.0f;
+		//const auto ScalingMode = !std::empty(SRD::SrdPanelSpecs) && false;
+		//const auto ScaleFactor = ScalingMode ? SRD::SrdPanelSpecs[static_cast<std::size_t>(SRD::SrdPanelIndex)].width / SRD::SrdPanelSpecs[0].width : 1.0f;
+		//sony::openxr::extension::SetViewSpaceScale(XrSession, ViewSpaceScale / ScaleFactor);
 
 		UpdateXr();
 	}

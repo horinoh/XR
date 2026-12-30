@@ -459,8 +459,8 @@ void OpenXR::UpdateXr()
 				.type = XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO,
 				.next = XR_NULL_HANDLE,
 			};
-			uint32_t Index;
-			XR_VERIFY(xrAcquireSwapchainImage(Swapchain, &SIAI, &Index));
+			//uint32_t Index;
+			XR_VERIFY(xrAcquireSwapchainImage(Swapchain, &SIAI, &XrSwapchainImageIndex));
 
 			// 画像が利用可能になるのを待つ
 			constexpr XrSwapchainImageWaitInfo SIWI = {
@@ -478,7 +478,7 @@ void OpenXR::UpdateXr()
 			//XrProjectionViews[0].pose = XrViews[0].pose;
 			//XrProjectionViews[1].pose = XrViews[1].pose;
 
-			DrawXr(Index);
+			DrawXr(XrSwapchainImageIndex);
 
 			// 描画完了した画像を返却
 			constexpr XrSwapchainImageReleaseInfo SIRI = {

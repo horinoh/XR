@@ -159,7 +159,11 @@ public:
 			D3D12_DESCRIPTOR_RANGE1({
 				.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
 				.NumDescriptors = 1, .BaseShaderRegister = 0, .RegisterSpace = 0,
+#if false
 				.Flags = D3D12_DESCRIPTOR_RANGE_FLAG_NONE,
+#else
+				.Flags = D3D12_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_VOLATILE, // キャプチャで更新する為 (NONE だと静的 SRV になる)、毎フレームアップロードするより効率的
+#endif
 				.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
 			}),
 		};
@@ -326,7 +330,20 @@ public:
 			DxDevice->CreateConstantBufferView(&CBVD, Handle);
 			Handle.ptr += IncSize;
 		}
-		// SRV はキャプチャ後の処理で作成する
+
+		// ここでは初期値 nullptr で SRV を仮作成しておく (SRV はキャプチャ後に正作成する)
+		const D3D12_SHADER_RESOURCE_VIEW_DESC SRVD = {
+			.Format = DXGI_FORMAT_R8G8B8A8_UNORM,
+			.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D,
+			.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+			.Texture2D = D3D12_TEX2D_SRV({
+				.MostDetailedMip = 0,
+				.MipLevels = 1,
+				.PlaneSlice = 0,
+				.ResourceMinLODClamp = 0.0f
+			})
+		};
+		DxDevice->CreateShaderResourceView(nullptr, &SRVD, Handle);
 	}
 
 	virtual void PopulateDxCommandList(const size_t i) override {
@@ -361,7 +378,6 @@ public:
 				GpuHandle = Heap->GetGPUDescriptorHandleForHeapStart();
 				GpuHandle.ptr += IncSize * std::size(DxConstantBuffers);
 				CL->SetGraphicsRootDescriptorTable(2, GpuHandle);
-				GpuHandle.ptr += IncSize;
 
 				// ビューポート、シザー
 				CL->RSSetViewports(static_cast<const UINT>(std::size(DxViewports)), std::data(DxViewports));
@@ -411,11 +427,6 @@ public:
 	}
 
 	Capture::OnCaptureCallback OnCapture = [&](winrt::com_ptr<ID3D11Texture2D> Surface) {
-		// 共有ハンドルを作成
-		auto DxgiRes = Surface.as<IDXGIResource1>();
-		winrt::handle SharedHandle;
-		DxgiRes->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr, SharedHandle.put());
-
 		if (std::empty(DxTextures)) {
 			Super::Init();
 		}
@@ -426,10 +437,14 @@ public:
 			return;
 		}
 
+		// 共有ハンドルを作成
+		auto DxgiRes = Surface.as<IDXGIResource1>();
+		winrt::handle SharedHandle;
+		DxgiRes->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr, SharedHandle.put());
 		// リソースを取得
 		winrt::check_hresult(DxDevice->OpenSharedHandle(SharedHandle.get(), IID_PPV_ARGS(Tex.put())));
 
-		// SRV を作成
+		// (仮作成していた) SRV を正作成
 		auto& Heap = DxCbvSrvUavHeaps[0];
 		auto CpuHandle = Heap->GetCPUDescriptorHandleForHeapStart();
 		const auto IncSize = DxDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
@@ -447,8 +462,11 @@ public:
 			})
 		};
 		DxDevice->CreateShaderResourceView(Tex.get(), &SRVD, CpuHandle);
-		CpuHandle.ptr += IncSize;
 	};
+
+	virtual void DrawXr(const uint32_t Index) override {
+		Super::DrawXr(Index);
+	}
 
 	virtual void Init() override {
 		Super::Init();

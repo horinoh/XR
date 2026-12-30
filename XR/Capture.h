@@ -77,7 +77,10 @@ public:
 
 	void Stop() {
 		Revoker.revoke();
-		CaptureSession = nullptr;
+		if (CaptureSession != nullptr) {
+			CaptureSession.Close();
+			CaptureSession = nullptr;
+		}
 		if (FramePool != nullptr) {
 			FramePool.Close();
 			FramePool = nullptr;
@@ -95,6 +98,9 @@ private:
 
 		// コールバック
 		OnCapture(Surface);
+
+		// 初回キャプチャのみで良い場合
+		//Stop();
 	}
 
 protected:

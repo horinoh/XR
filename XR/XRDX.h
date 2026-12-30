@@ -296,12 +296,16 @@ public:
 			DX_VERIFY(ViewProj->Map(0, nullptr, reinterpret_cast<void**>(&Mapped))); {
 				auto Mat = reinterpret_cast<DirectX::XMMATRIX*>(Mapped);
 
-				const auto Scale = DirectX::XMMatrixScaling(0.1f, 0.1f, 0.1f);
-				Mat[0] = DirectX::XMMatrixMultiply(GetViewProjectionMatrix(XrViews[0]), Scale);
-				Mat[1] = DirectX::XMMatrixMultiply(GetViewProjectionMatrix(XrViews[1]), Scale);
+				//Mat[0] = GetViewProjectionMatrix(XrViews[0]);
+				//Mat[1] = GetViewProjectionMatrix(XrViews[1]);
+
+				// 位置調整
+				const auto Trans = DirectX::XMMatrixTranslation(0.0f, 0.0f, -1.0f);
+				Mat[0] = DirectX::XMMatrixMultiply(Trans, GetViewProjectionMatrix(XrViews[0]));
+				Mat[1] = DirectX::XMMatrixMultiply(Trans, GetViewProjectionMatrix(XrViews[1]));
 
 #ifdef  _DEBUG
-				// デバイスが見つからない場合は無難な View, Proj にしておく (デバイスが見つからない場合は 1、見つかった場合には 2 以上となる)
+				// デバイスが見つからない場合は無難な View, Proj にしておく (末尾に Deviceless が入る為、見つかった場合には 2 以上になるはず)
 				if (std::size(SrdDeviceInfos) < 2) {
 					const auto View = DirectX::XMMatrixLookAtRH(DirectX::XMVectorSet(0, 0, 1, 0), DirectX::XMVectorZero(), DirectX::XMVectorSet(0, 1, 0, 0));
 					const auto Proj = DirectX::XMMatrixPerspectiveFovRH(DirectX::XMConvertToRadians(90.0f), 1.0f, 0.1f, 100.0f);
@@ -328,15 +332,26 @@ public:
 	}
 
 	virtual void Update() {
+#ifdef PERFORMANCE_COUNTER
+		LARGE_INTEGER Freq{}, Start{}, End{};
+		QueryPerformanceFrequency(&Freq);
+		QueryPerformanceCounter(&Start);
+#endif
 		PollXrEvent();
 
 		// SRD 連携 #TODO
-		constexpr auto ViewSpaceScale = 15.0f;
-		const auto ScalingMode = !std::empty(SRD::SrdPanelSpecs) && false;
-		const auto ScaleFactor = ScalingMode ? SRD::SrdPanelSpecs[static_cast<std::size_t>(SRD::SrdPanelIndex)].width / SRD::SrdPanelSpecs[0].width : 1.0f;
-		sony::openxr::extension::SetViewSpaceScale(XrSession, ViewSpaceScale / ScaleFactor);
+		//constexpr auto ViewSpaceScale = 15.0f;
+		//const auto ScalingMode = !std::empty(SRD::SrdPanelSpecs) && false;
+		//const auto ScaleFactor = ScalingMode ? SrdPanelSpecs[static_cast<std::size_t>(SrdPanelIndex)].width / SrdPanelSpecs[0].width : 1.0f;
+		//sony::openxr::extension::SetViewSpaceScale(XrSession, ViewSpaceScale / ScaleFactor);
 
 		UpdateXr();
+
+#ifdef PERFORMANCE_COUNTER
+		QueryPerformanceCounter(&End);
+		const auto MSec = 1000.0 * static_cast<double>(End.QuadPart - Start.QuadPart) / static_cast<double>(Freq.QuadPart);
+		OutputDebugStringA(std::data(std::format("[PerformanceCounter] {:.2f} ms\n", MSec)));
+#endif
 	}
 
 	virtual void Destroy() {
@@ -352,8 +367,7 @@ public:
 	static DirectX::XMMATRIX GetViewMatrix(const XrView& View) {
 		const auto Trs = DirectX::XMMatrixTranslationFromVector(DirectX::XMLoadFloat3(reinterpret_cast<const DirectX::XMFLOAT3*>(&View.pose.position)));
 		const auto Rot = DirectX::XMMatrixRotationQuaternion(DirectX::XMLoadFloat4(reinterpret_cast<const DirectX::XMFLOAT4*>(&View.pose.orientation)));
-		//return DirectX::XMMatrixInverse(nullptr, DirectX::XMMatrixMultiply(Rot, Trs));
-		return DirectX::XMMatrixInverse(nullptr, DirectX::XMMatrixMultiply(Trs, Rot));
+		return DirectX::XMMatrixInverse(nullptr, DirectX::XMMatrixMultiply(Rot, Trs));
 	}
 	static DirectX::XMMATRIX GetProjectionMatrix(const XrView& View, const float NearZ = 0.01f, const float FarZ = 100.0f) {
 		const auto Left = std::tan(View.fov.angleLeft) * NearZ;

@@ -19,7 +19,7 @@ void SRD::EnumerateSrdDevice()
 	// デバイスの列挙
 	uint64_t DeviceCount = 0;
 	SRD_VERIFY(sony::oz::xr_runtime::GetDeviceNum(SrdPlatformId, &DeviceCount));
-	// デバイスが見つからない場合でも 1 が返る、見つかった場合には 2 以上が返る
+	// 末尾に Deviceless が入る為、デバイスが見つからない場合でも 1 が返る、見つかった場合には 2 以上が返る
 	SrdDeviceInfos.resize(DeviceCount);
 	SRD_VERIFY(sony::oz::xr_runtime::EnumerateDevices(SrdPlatformId, DeviceCount, std::data(SrdDeviceInfos)));
 	LOGA("[sony::oz::xr_runtime::EnumerateDevices]\n");
@@ -44,7 +44,7 @@ void SRD::EnumerateSrdPanelSpecs()
 	sony::oz::xr_runtime::GetPanelSpecOfSupportedDevices(SrdPlatformId, nullptr, &PanelSpecCount);
 	SrdPanelSpecs.resize(PanelSpecCount);
 	sony::oz::xr_runtime::GetPanelSpecOfSupportedDevices(SrdPlatformId, std::data(SrdPanelSpecs), nullptr);
-	LOGA("[sony::oz::xr_runtime::supported_panel_spec]\n");
+	LOGA(std::data(std::format("[sony::oz::xr_runtime::supported_panel_spec] PanelSpecCount = {}\n", PanelSpecCount)));
 	for (const auto& i : SrdPanelSpecs) {
 		LOGA(std::data(std::format("\t.device_name = {}\n", i.device_name)));
 		LOGA(std::data(std::format("\t.width = {}\n", i.width)));

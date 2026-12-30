@@ -5,6 +5,7 @@
 #define LOG(_X) OutputDebugString(_X)
 #define LOGA(_X) OutputDebugStringA(_X)
 #define LOGW(_X) OutputDebugStringW(_X)
+#define PERFORMANCE_COUNTER
 #else
 #define LOG(_X)
 #define LOGA(_X)

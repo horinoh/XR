@@ -132,6 +132,7 @@ protected:
 	std::vector<std::vector<XrSwapchainImageVulkanKHR>> XrImages;
 	std::vector<std::vector<XrSwapchainImageVulkanKHR>> XrDepthImages;
 #endif
+	uint32_t XrSwapchainImageIndex = 0;
 
 	XrFrameState XrFrameState = {
 		.type = XR_TYPE_FRAME_STATE,
